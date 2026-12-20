@@ -12,8 +12,10 @@ OpenCode sunucusu için iOS 16+ üzerinde çalışan native SwiftUI istemcisi. T
 
 ## Kurulum (TrollStore)
 
-1. Releases sayfasından en son `OpenCodeMobile.ipa` dosyasını indirin.
-2. IPA dosyasını TrollStore ile açın (veya telefonda TrollStore → Install from URL ile release bağlantısını yapıştırın).
+1. En son `OpenCodeMobile.ipa` dosyasını indirin: [doğrudan IPA bağlantısı](https://github.com/ptmy53/opencode-ios/releases/download/latest/OpenCodeMobile.ipa)
+2. IPA dosyasını TrollStore ile açın (veya telefonda TrollStore → Install from URL ile bu bağlantıyı yapıştırın).
+
+IPA bağlantısı sabittir; her yeni derleme aynı adrese yüklenir. `OpenCode-IPA-QR.png` dosyasındaki QR kodu okutarak da aynı adrese gidebilirsiniz.
 
 ## Sunucu bağlantısı
 

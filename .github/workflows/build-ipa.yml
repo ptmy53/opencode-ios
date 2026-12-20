@@ -56,7 +56,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="build-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" OpenCodeMobile.ipa \
-            --title "OpenCodeMobile $TAG" \
-            --notes "Imzasiz IPA - TrollStore ile kurulabilir. Sunucu adresi uygulama icinden girilir."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest OpenCodeMobile.ipa --clobber
+          else
+            gh release create latest OpenCodeMobile.ipa \
+              --title "En son surum" \
+              --notes "Imzasiz IPA - TrollStore ile kurulabilir. Sunucu adresi uygulama icinden girilir."
+          fi
