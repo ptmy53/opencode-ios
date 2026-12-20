@@ -65,11 +65,38 @@ struct APIClient {
         return box.data
     }
 
-    func sendPrompt(sessionID: String, text: String, messageID: String, files: [[String: String]] = []) async throws {
+    func sendPrompt(
+        sessionID: String,
+        text: String,
+        messageID: String,
+        files: [[String: String]] = [],
+        delivery: String? = nil
+    ) async throws {
         var payload: [String: Any] = ["id": messageID, "text": text]
         if !files.isEmpty { payload["files"] = files }
+        if let delivery { payload["delivery"] = delivery }
         let body = try JSONSerialization.data(withJSONObject: payload)
         _ = try await raw("/api/session/\(sessionID)/prompt", method: "POST", body: body)
+    }
+
+    func jobs(sessionID: String) async throws -> [JobInfo] {
+        let box: DataBox<[JobInfo]> = try await request(
+            "/api/experimental/job",
+            query: [
+                URLQueryItem(name: "sessionID", value: sessionID),
+                URLQueryItem(name: "descendants", value: "true"),
+            ]
+        )
+        return box.data
+    }
+
+    func cancelJob(_ id: String) async throws {
+        _ = try await raw("/api/experimental/job/\(id)/cancel", method: "POST")
+    }
+
+    /// `media:<hash>` referanslı görselin baytları.
+    func media(hash: String) async throws -> Data {
+        try await raw("/api/experimental/media/\(hash)")
     }
 
     func models() async throws -> [ModelInfo] {
@@ -242,6 +269,15 @@ struct DirectoryListing: Decodable {
 
     var location: Location
     var data: [DirectoryEntry]
+}
+
+struct JobInfo: Decodable, Identifiable {
+    var id: String
+    var kind: String
+    var sessionID: String
+    var status: String
+    var title: String?
+    var childSessionID: String?
 }
 
 enum ServerID {

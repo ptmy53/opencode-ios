@@ -59,13 +59,32 @@ struct Message: Decodable, Identifiable, Hashable {
 
             var status: String?
             var error: ErrorInfo?
+            var content: [ToolContent]?
+        }
+
+        struct ToolContent: Decodable, Hashable {
+            var type: String
+            var text: String?
+            var mime: String?
+            var uri: String?
+            var name: String?
         }
 
         var type: String
         var id: String?
         var text: String?
         var name: String?
+        var mime: String?
+        var uri: String?
+        var data: String?
         var state: ToolState?
+
+        /// Görsel içeriğin gösterilebilir adresi (data: veya media: veya http).
+        var imageURI: String? {
+            guard let mime, mime.hasPrefix("image/") else { return nil }
+            if let data { return "data:\(mime);base64,\(data)" }
+            return uri
+        }
     }
 
     struct ErrorInfo: Decodable, Hashable {
@@ -97,6 +116,13 @@ struct Message: Decodable, Identifiable, Hashable {
         var mime: String?
         var name: String?
         var source: Source?
+
+        /// Gösterilebilir görsel adresi: satır içi baytlar veya sunucu referansı.
+        var displayURI: String? {
+            guard let mime, mime.hasPrefix("image/") else { return nil }
+            if let data { return "data:\(mime);base64,\(data)" }
+            return source?.uri ?? uri
+        }
 
         /// Satır içi görselin baytları: base64 gövde veya data: URI.
         var imageData: Data? {

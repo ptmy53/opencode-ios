@@ -77,6 +77,7 @@ struct ChatView: View {
     @State private var showFileBrowser = false
     @State private var showCamera = false
     @State private var notifiedIDs: Set<String> = []
+    @State private var jobs: [JobInfo] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -126,6 +127,9 @@ struct ChatView: View {
                 .simultaneousGesture(TapGesture().onEnded { hideKeyboard() })
                 .onChange(of: messages, perform: { _ in scrollToBottom(proxy) })
                 .onChange(of: isActive, perform: { _ in scrollToBottom(proxy) })
+            }
+            if !jobs.isEmpty {
+                jobsStrip
             }
             composer
         }
@@ -434,24 +438,55 @@ struct ChatView: View {
 
     @ViewBuilder
     private var sendButton: some View {
-        if isActive {
-            Button(action: stop) {
-                Image(systemName: "stop.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(Color.red, in: Circle())
-            }
-        } else {
+        HStack(spacing: 6) {
             Button(action: send) {
-                Image(systemName: "arrow.up")
+                Image(systemName: isActive ? "arrow.up.message" : "arrow.up")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(AppTheme.canvas)
                     .frame(width: 38, height: 38)
                     .background(canSend ? AppTheme.accent : AppTheme.textTertiary, in: Circle())
             }
             .disabled(!canSend || isSending)
+
+            if isActive {
+                Button(action: stop) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(Color.red, in: Circle())
+                }
+            }
         }
+    }
+
+    private var jobsStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(jobs) { job in
+                    HStack(spacing: 6) {
+                        Image(systemName: job.kind == "shell" ? "terminal" : "person.2")
+                            .font(.caption2)
+                        Text(job.title?.isEmpty == false ? job.title! : job.kind)
+                            .font(.caption2)
+                            .lineLimit(1)
+                        Button {
+                            cancel(job)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption2)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundStyle(AppTheme.textWeak)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(AppTheme.canvasWeak, in: Capsule())
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+        .padding(.top, 4)
     }
 
     private var modelGroups: [ModelGroup] {
@@ -576,6 +611,17 @@ struct ChatView: View {
         if active != isActive {
             isActive = active
         }
+        if let client = serverStore.client, let fetchedJobs = try? await client.jobs(sessionID: session.id) {
+            jobs = fetchedJobs.filter { $0.status == "running" }
+        }
+    }
+
+    private func cancel(_ job: JobInfo) {
+        guard let client = serverStore.client else { return }
+        jobs.removeAll { $0.id == job.id }
+        Task {
+            try? await client.cancelJob(job.id)
+        }
     }
 
     @MainActor
@@ -673,7 +719,8 @@ struct ChatView: View {
                     sessionID: session.id,
                     text: text,
                     messageID: ServerID.messageID(),
-                    files: files
+                    files: files,
+                    delivery: isActive ? "steer" : nil
                 )
                 isActive = true
                 await refresh()

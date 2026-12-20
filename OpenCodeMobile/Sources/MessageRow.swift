@@ -36,6 +36,8 @@ struct UserMessageRow: View {
                                     .scaledToFill()
                                     .frame(width: 56, height: 56)
                                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            } else if let uri = file.displayURI {
+                                MessageImageView(uri: uri, maxWidth: 120)
                             } else {
                                 HStack(spacing: 4) {
                                     Image(systemName: "doc")
@@ -81,6 +83,18 @@ struct AssistantMessageRow: View {
                 ForEach(Array(group.parts.enumerated()), id: \.offset) { _, part in
                     if part.type == "text", let text = part.text, !text.isEmpty {
                         MarkdownText(text: text)
+                    } else if let uri = part.imageURI {
+                        MessageImageView(uri: uri)
+                    }
+                    if part.type == "tool" {
+                        ForEach(Array((part.state?.content ?? []).enumerated()), id: \.offset) { _, content in
+                            if content.type == "file",
+                               let mime = content.mime,
+                               mime.hasPrefix("image/"),
+                               let uri = content.uri {
+                                MessageImageView(uri: uri)
+                            }
+                        }
                     }
                 }
                 if let error = group.error {
@@ -101,6 +115,64 @@ struct AssistantMessageRow: View {
             )
         }
         .padding(.trailing, 20)
+    }
+}
+
+struct MessageImageView: View {
+    let uri: String
+    var maxWidth: CGFloat = 280
+
+    @EnvironmentObject private var serverStore: ServerStore
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: maxWidth)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else if let url = URL(string: uri), uri.hasPrefix("http") {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: maxWidth)
+                    case .failure:
+                        EmptyView()
+                    default:
+                        ProgressView()
+                    }
+                }
+            } else if !failed {
+                ProgressView()
+                    .task { await load() }
+            }
+        }
+    }
+
+    private func load() async {
+        if uri.hasPrefix("data:"), let data = Self.decodeDataURI(uri), let decoded = UIImage(data: data) {
+            image = decoded
+            return
+        }
+        if uri.hasPrefix("media:"), let client = serverStore.client {
+            let hash = String(uri.dropFirst("media:".count))
+            if let data = try? await client.media(hash: hash), let decoded = UIImage(data: data) {
+                image = decoded
+                return
+            }
+        }
+        failed = true
+    }
+
+    static func decodeDataURI(_ uri: String) -> Data? {
+        guard let comma = uri.firstIndex(of: ",") else { return nil }
+        return Data(base64Encoded: String(uri[uri.index(after: comma)...]))
     }
 }
 
