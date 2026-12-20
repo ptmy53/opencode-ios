@@ -23,6 +23,8 @@ IPA bağlantısı sabittir; her yeni derleme aynı adrese yüklenir. `OpenCode-I
 2. Telefon bilgisayarla aynı Wi-Fi ağında olsun.
 3. Uygulamada ekranda yazan adresi ve şifreyi girin (şifre `server/opencode-password.txt` dosyasında saklanır).
 
+Bir eşleştirme bağlantısı QR kodda `opencode-ios://pair?...` biçiminde gelirse uygulama doğrudan açılır ve sunucuyu kendisi eşleştirir. `https://` içeren QR kodlarını iOS her zaman Safari'de açar; bu değiştirilemez.
+
 ## Derleme
 
 IPA, GitHub Actions ile macOS üzerinde otomatik üretilir (`.github/workflows/build-ipa.yml`). Her `main` push'unda imzasız bir IPA derlenir ve release olarak yayınlanır.

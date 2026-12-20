@@ -87,6 +87,15 @@ struct APIClient {
         }
     }
 
+    struct PairingSession: Decodable {
+        var token: String
+    }
+
+    /// Eşleştirme kodunu bir oturum jetonuyla değiştirir (`GET /auth/connect/{code}`).
+    func pairingSession(code: String) async throws -> PairingSession {
+        try await request("/auth/connect/\(code)")
+    }
+
     private func request<T: Decodable>(
         _ path: String,
         query: [URLQueryItem] = [],
