@@ -22,6 +22,13 @@ enum ChatRow: Identifiable {
     }
 }
 
+struct ModelGroup: Identifiable {
+    var provider: String
+    var models: [ModelInfo]
+
+    var id: String { provider }
+}
+
 struct PendingAttachment: Identifiable {
     var id = UUID()
     var name: String
@@ -52,57 +59,53 @@ struct ChatView: View {
     @State private var selectedModel: ModelInfo?
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    if messages.isEmpty {
-                        Text("Mesaj yok. Aşağıdan bir şey yazın.")
-                            .font(.footnote)
-                            .foregroundStyle(AppTheme.textTertiary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.top, 40)
-                    }
-                    ForEach(Self.rows(from: messages)) { row in
-                        switch row {
-                        case .user(let message):
-                            UserMessageRow(message: message)
-                        case .assistant(let group):
-                            AssistantMessageRow(group: group)
-                        case .notice(_, let icon, let text):
-                            NoticeRow(icon: icon, text: text)
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        if messages.isEmpty {
+                            Text("Mesaj yok. Aşağıdan bir şey yazın.")
+                                .font(.footnote)
+                                .foregroundStyle(AppTheme.textTertiary)
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.top, 40)
                         }
-                    }
-                    if isActive {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text("OpenCode çalışıyor…")
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.textWeak)
+                        ForEach(Self.rows(from: messages)) { row in
+                            switch row {
+                            case .user(let message):
+                                UserMessageRow(message: message)
+                            case .assistant(let group):
+                                AssistantMessageRow(group: group)
+                            case .notice(_, let icon, let text):
+                                NoticeRow(icon: icon, text: text)
+                            }
                         }
+                        if isActive {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text("OpenCode çalışıyor…")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.textWeak)
+                            }
+                        }
+                        Color.clear
+                            .frame(height: 1)
+                            .id("bottom")
                     }
-                    Color.clear
-                        .frame(height: 1)
-                        .id("bottom")
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .background(AppTheme.canvas)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: messages, perform: { _ in scrollToBottom(proxy) })
+                .onChange(of: isActive, perform: { _ in scrollToBottom(proxy) })
             }
-            .background(AppTheme.canvas)
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages, perform: { _ in scrollToBottom(proxy) })
-            .onChange(of: isActive, perform: { _ in scrollToBottom(proxy) })
-            .safeAreaInset(edge: .bottom) {
-                composer
-            }
+            composer
         }
+        .background(AppTheme.canvas)
         .navigationTitle(session.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                modelMenu
-            }
-        }
         .task {
             await loadModels()
             await poll()
@@ -122,36 +125,10 @@ struct ChatView: View {
         }
     }
 
-    private var modelMenu: some View {
-        Menu {
-            if models.isEmpty {
-                Text("Model bulunamadı")
-            } else {
-                ForEach(models) { model in
-                    Button {
-                        select(model)
-                    } label: {
-                        if model.id == selectedModel?.id {
-                            Label(model.name, systemImage: "checkmark")
-                        } else {
-                            Text(model.name)
-                        }
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "cpu")
-                Text(selectedModel?.name ?? "Model")
-                    .lineLimit(1)
-            }
-            .font(.caption)
-            .foregroundStyle(AppTheme.text)
-        }
-    }
-
     private var composer: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
+            modelBar
+
             if !attachments.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -177,69 +154,137 @@ struct ChatView: View {
                             .overlay(Capsule().strokeBorder(AppTheme.border.opacity(0.4)))
                         }
                     }
-                    .padding(.horizontal, 12)
                 }
-                .padding(.top, 6)
             }
 
             HStack(alignment: .bottom, spacing: 8) {
-                Menu {
-                    Button {
-                        showPhotos = true
-                    } label: {
-                        Label("Fotoğraf", systemImage: "photo")
-                    }
-                    Button {
-                        showFileImporter = true
-                    } label: {
-                        Label("Dosya", systemImage: "doc")
-                    }
-                } label: {
-                    Image(systemName: "paperclip")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(AppTheme.text)
-                        .frame(width: 38, height: 38)
-                        .background(AppTheme.canvasWeak, in: Circle())
-                }
-
-                TextField("Mesaj yazın…", text: $draft, axis: .vertical)
-                    .lineLimit(1...6)
-                    .textFieldStyle(.plain)
-                    .foregroundStyle(AppTheme.text)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(
-                        AppTheme.canvasWeak,
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(AppTheme.border.opacity(0.4))
-                    )
-
-                if isActive {
-                    Button(action: stop) {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 38, height: 38)
-                            .background(Color.red, in: Circle())
-                    }
-                } else {
-                    Button(action: send) {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(AppTheme.canvas)
-                            .frame(width: 38, height: 38)
-                            .background(canSend ? AppTheme.accent : AppTheme.textTertiary, in: Circle())
-                    }
-                    .disabled(!canSend || isSending)
-                }
+                paperclip
+                inputField
+                sendButton
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
         }
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
         .background(AppTheme.canvas)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(AppTheme.border.opacity(0.35))
+                .frame(height: 0.5)
+        }
+    }
+
+    private var modelBar: some View {
+        HStack {
+            Menu {
+                if models.isEmpty {
+                    Text("Model bulunamadı")
+                } else {
+                    ForEach(modelGroups) { group in
+                        Section(group.provider) {
+                            ForEach(group.models) { model in
+                                Button {
+                                    select(model)
+                                } label: {
+                                    if model.id == selectedModel?.id {
+                                        Label(model.name, systemImage: "checkmark")
+                                    } else {
+                                        Text(model.name)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button {
+                    Task { await loadModels() }
+                } label: {
+                    Label("Modelleri yenile", systemImage: "arrow.clockwise")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "cpu")
+                    Text(selectedModel?.name ?? "Model")
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9))
+                }
+                .font(.caption)
+                .foregroundStyle(AppTheme.textWeak)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(AppTheme.canvasWeak, in: Capsule())
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var paperclip: some View {
+        Menu {
+            Button {
+                showPhotos = true
+            } label: {
+                Label("Fotoğraf", systemImage: "photo")
+            }
+            Button {
+                showFileImporter = true
+            } label: {
+                Label("Dosya", systemImage: "doc")
+            }
+        } label: {
+            Image(systemName: "paperclip")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(AppTheme.textWeak)
+                .frame(width: 30, height: 38)
+        }
+    }
+
+    private var inputField: some View {
+        TextField("Mesaj yazın…", text: $draft, axis: .vertical)
+            .lineLimit(1...6)
+            .textFieldStyle(.plain)
+            .foregroundStyle(AppTheme.text)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                AppTheme.canvasWeak,
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(AppTheme.border.opacity(0.4))
+            )
+    }
+
+    @ViewBuilder
+    private var sendButton: some View {
+        if isActive {
+            Button(action: stop) {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(Color.red, in: Circle())
+            }
+        } else {
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(AppTheme.canvas)
+                    .frame(width: 38, height: 38)
+                    .background(canSend ? AppTheme.accent : AppTheme.textTertiary, in: Circle())
+            }
+            .disabled(!canSend || isSending)
+        }
+    }
+
+    private var modelGroups: [ModelGroup] {
+        Dictionary(grouping: models, by: \.providerID)
+            .map { provider, values in
+                ModelGroup(provider: provider, models: values.sorted { $0.name < $1.name })
+            }
+            .sorted { $0.provider < $1.provider }
     }
 
     private var canSend: Bool {
@@ -296,9 +341,12 @@ struct ChatView: View {
     private func loadModels() async {
         guard let client = serverStore.client else { return }
         guard let fetched = try? await client.models() else { return }
-        models = fetched.filter { $0.enabled && $0.status == "active" }
+        models = fetched.filter { $0.enabled }
         if selectedModel == nil, let ref = session.model {
             selectedModel = models.first { $0.modelID == ref.id && $0.providerID == ref.providerID }
+        }
+        if let selectedModel, let updated = models.first(where: { $0.id == selectedModel.id }) {
+            self.selectedModel = updated
         }
         if selectedModel == nil {
             selectedModel = models.first
