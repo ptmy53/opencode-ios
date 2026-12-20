@@ -465,9 +465,11 @@ struct ChatView: View {
             HStack(spacing: 8) {
                 ForEach(jobs) { job in
                     HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.mini)
                         Image(systemName: job.kind == "shell" ? "terminal" : "person.2")
                             .font(.caption2)
-                        Text(job.title?.isEmpty == false ? job.title! : job.kind)
+                        Text(jobLabel(job))
                             .font(.caption2)
                             .lineLimit(1)
                         Button {
@@ -572,12 +574,14 @@ struct ChatView: View {
             let fetched = try await client.messages(sessionID: session.id)
             let ordered = Array(fetched.reversed())
             if ordered != messages {
-                if !messages.isEmpty,
-                   ordered.count > messages.count,
-                   let newest = ordered.last,
-                   newest.type == "assistant" {
-                    notifiedIDs.insert(newest.id)
-                    playNotification(for: newest)
+                // Yeni asistan mesajı, son kayıt "idle" olsa bile yakalanır.
+                let previousIDs = Set(messages.map(\.id))
+                if !messages.isEmpty {
+                    let fresh = ordered.first { !previousIDs.contains($0.id) && $0.type == "assistant" }
+                    if let fresh {
+                        notifiedIDs.insert(fresh.id)
+                        playNotification(for: fresh)
+                    }
                 }
                 messages = ordered
             }
@@ -622,6 +626,12 @@ struct ChatView: View {
         Task {
             try? await client.cancelJob(job.id)
         }
+    }
+
+    private func jobLabel(_ job: JobInfo) -> String {
+        if job.kind == "shell" { return "Kabuk" }
+        guard let title = job.title, !title.isEmpty else { return job.kind }
+        return title.count > 24 ? String(title.prefix(24)) + "…" : title
     }
 
     @MainActor

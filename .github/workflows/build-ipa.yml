@@ -45,12 +45,15 @@ jobs:
           cp -R "$APP_PATH" Payload/
           codesign --force --sign - Payload/OpenCodeMobile.app
           zip -qry OpenCodeMobile.ipa Payload
+          cp OpenCodeMobile.ipa "OpenCodeMobile-1.0.${GITHUB_RUN_NUMBER}.ipa"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: OpenCodeMobile-ipa
-          path: OpenCodeMobile.ipa
+          path: |
+            OpenCodeMobile.ipa
+            OpenCodeMobile-1.0.${{ github.run_number }}.ipa
           retention-days: 30
 
       - name: Publish release
@@ -59,9 +62,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest OpenCodeMobile.ipa --clobber
+            gh release upload latest OpenCodeMobile.ipa "OpenCodeMobile-1.0.${GITHUB_RUN_NUMBER}.ipa" --clobber
           else
-            gh release create latest OpenCodeMobile.ipa \
+            gh release create latest OpenCodeMobile.ipa "OpenCodeMobile-1.0.${GITHUB_RUN_NUMBER}.ipa" \
               --title "En son surum" \
               --notes "Imzasiz IPA - TrollStore ile kurulabilir. Sunucu adresi uygulama icinden girilir."
           fi
