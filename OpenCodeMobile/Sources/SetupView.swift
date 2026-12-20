@@ -4,6 +4,7 @@ struct SetupView: View {
     @EnvironmentObject private var serverStore: ServerStore
 
     @State private var address = ""
+    @State private var password = ""
     @State private var isChecking = false
     @State private var errorMessage: String?
     @State private var pendingURL: URL?
@@ -11,9 +12,12 @@ struct SetupView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Image(systemName: "terminal")
-                        .font(.system(size: 40, weight: .semibold))
+                VStack(alignment: .leading, spacing: 10) {
+                    Image("Logo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                     Text("OpenCode")
                         .font(.largeTitle.bold())
                     Text("Telefonunuzdan bilgisayarınızdaki OpenCode sunucusuna bağlanın.")
@@ -29,6 +33,15 @@ struct SetupView: View {
                         .autocorrectionDisabled()
                         .textFieldStyle(.roundedBorder)
                         .disabled(isChecking)
+
+                    Text("Sunucu şifresi")
+                        .font(.headline)
+                    SecureField("Konsolda yazan şifre (boş bırakılabilir)", text: $password)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(isChecking)
+
                     Button(action: connect) {
                         HStack {
                             if isChecking { ProgressView() }
@@ -47,7 +60,7 @@ struct SetupView: View {
                             .foregroundStyle(.orange)
                         if let pendingURL {
                             Button("Yine de aç: \(pendingURL.absoluteString)") {
-                                serverStore.save(pendingURL)
+                                serverStore.save(url: pendingURL, password: password)
                             }
                             .font(.footnote)
                         }
@@ -59,7 +72,7 @@ struct SetupView: View {
                         .font(.headline)
                     Text("1. Bilgisayarda OpenCode sunucusunu başlatın (start-opencode-phone.bat).")
                     Text("2. Telefon bilgisayarla aynı Wi-Fi ağında olsun.")
-                    Text("3. Ekranda yazan adresi yukarıya girin.")
+                    Text("3. Ekranda yazan adresi ve şifreyi yukarıya girin.")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -81,21 +94,17 @@ struct SetupView: View {
         Task {
             defer { isChecking = false }
             do {
-                try await Self.probe(url)
-                serverStore.save(url)
+                try await Self.probe(url, password: password)
+                serverStore.save(url: url, password: password)
             } catch {
                 pendingURL = url
-                errorMessage = "Sunucuya ulaşılamadı. Sunucu çalışıyor mu ve aynı ağda mısınız?"
+                errorMessage = error.localizedDescription
             }
         }
     }
 
-    private static func probe(_ url: URL) async throws {
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 4
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
-            throw URLError(.badServerResponse)
-        }
+    private static func probe(_ url: URL, password: String) async throws {
+        let client = APIClient(baseURL: url, password: password)
+        _ = try await client.location()
     }
 }

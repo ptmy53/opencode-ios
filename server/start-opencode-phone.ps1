@@ -12,6 +12,16 @@ if (-not (Test-Path $cli)) {
     $cli = $cmd.Source
 }
 
+# Sabit sunucu sifresi: ilk calistirmada uretilir, sonra ayni sifre kullanilir.
+$passwordFile = Join-Path $PSScriptRoot 'opencode-password.txt'
+if (-not (Test-Path $passwordFile)) {
+    $bytes = New-Object byte[] 24
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $generated = [Convert]::ToBase64String($bytes).Replace('/', '_').Replace('+', '-').TrimEnd('=')
+    Set-Content -Path $passwordFile -Value $generated -NoNewline
+}
+$env:OPENCODE_PASSWORD = (Get-Content $passwordFile -Raw).Trim()
+
 $ip = Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object {
         $_.IPAddress -notlike '127.*' -and
@@ -37,7 +47,8 @@ if (-not (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContin
 
 Write-Host ''
 Write-Host 'Telefondan (ayni Wi-Fi):' -ForegroundColor Cyan
-Write-Host "  http://${ip}:$port" -ForegroundColor Cyan
+Write-Host "  Adres : http://${ip}:$port" -ForegroundColor Cyan
+Write-Host "  Sifre : $env:OPENCODE_PASSWORD" -ForegroundColor Cyan
 Write-Host ''
 Write-Host 'Durdurmak icin Ctrl+C' -ForegroundColor DarkGray
 Write-Host ''

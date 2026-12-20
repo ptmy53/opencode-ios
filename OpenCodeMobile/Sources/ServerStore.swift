@@ -4,25 +4,37 @@ import Combine
 @MainActor
 final class ServerStore: ObservableObject {
     @Published private(set) var serverURL: URL?
+    @Published private(set) var password: String
 
     private let defaults: UserDefaults
-    private let storageKey = "opencode.serverURL"
+    private let urlKey = "opencode.serverURL"
+    private let passwordKey = "opencode.serverPassword"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let raw = defaults.string(forKey: storageKey) {
+        password = defaults.string(forKey: passwordKey) ?? ""
+        if let raw = defaults.string(forKey: urlKey) {
             serverURL = URL(string: raw)
         }
     }
 
-    func save(_ url: URL) {
+    var client: APIClient? {
+        guard let serverURL else { return nil }
+        return APIClient(baseURL: serverURL, password: password)
+    }
+
+    func save(url: URL, password: String) {
         serverURL = url
-        defaults.set(url.absoluteString, forKey: storageKey)
+        self.password = password
+        defaults.set(url.absoluteString, forKey: urlKey)
+        defaults.set(password, forKey: passwordKey)
     }
 
     func disconnect() {
         serverURL = nil
-        defaults.removeObject(forKey: storageKey)
+        password = ""
+        defaults.removeObject(forKey: urlKey)
+        defaults.removeObject(forKey: passwordKey)
     }
 
     /// "192.168.1.33" veya "192.168.1.33:4096" gibi girdileri tam URL'ye çevirir.

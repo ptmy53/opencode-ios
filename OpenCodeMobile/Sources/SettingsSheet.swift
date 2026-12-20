@@ -5,18 +5,22 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var address = ""
+    @State private var password = ""
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Sunucu adresi") {
+                Section("Sunucu") {
                     TextField("192.168.1.33:4096", text: $address)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    SecureField("Sunucu şifresi", text: $password)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                     Button("Kaydet") {
                         guard let url = ServerStore.normalize(address) else { return }
-                        serverStore.save(url)
+                        serverStore.save(url: url, password: password)
                         dismiss()
                     }
                     Button("Bağlantıyı kes", role: .destructive) {
@@ -26,7 +30,7 @@ struct SettingsSheet: View {
                 }
 
                 Section("Nasıl başlatılır?") {
-                    Text("Bilgisayarda start-opencode-phone.bat dosyasını çalıştırın. Telefon aynı Wi-Fi ağında olmalı.")
+                    Text("Bilgisayarda server/start-opencode-phone.bat dosyasını çalıştırın. Telefon aynı Wi-Fi ağında olmalı. Şifre konsolda yazar (server/opencode-password.txt).")
                         .font(.footnote)
                 }
             }
@@ -38,6 +42,7 @@ struct SettingsSheet: View {
             }
             .onAppear {
                 address = serverStore.serverURL?.absoluteString ?? ""
+                password = serverStore.password
             }
         }
     }
