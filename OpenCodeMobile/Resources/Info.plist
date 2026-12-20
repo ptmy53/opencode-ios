@@ -43,6 +43,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Bilgisayarınızda çalışan OpenCode sunucusuna bağlanmak için yerel ağa erişim gerekir.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Sunucu eşleştirme QR kodunu taramak için kamera kullanılır.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

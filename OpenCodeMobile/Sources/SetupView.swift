@@ -8,6 +8,7 @@ struct SetupView: View {
     @State private var isChecking = false
     @State private var errorMessage: String?
     @State private var pendingURL: URL?
+    @State private var showScanner = false
 
     var body: some View {
         ScrollView {
@@ -59,7 +60,7 @@ struct SetupView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Yeni sunucu")
                         .font(.headline)
-                    TextField("192.168.1.33:4096", text: $address)
+                    TextField("192.168.1.33:4096 veya QR içeriği", text: $address)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -72,15 +73,27 @@ struct SetupView: View {
                         .textFieldStyle(.roundedBorder)
                         .disabled(isChecking)
 
-                    Button(action: connect) {
-                        HStack {
-                            if isChecking { ProgressView() }
-                            Text(isChecking ? "Kontrol ediliyor…" : "Bağlan")
+                    HStack(spacing: 12) {
+                        Button(action: connect) {
+                            HStack {
+                                if isChecking { ProgressView() }
+                                Text(isChecking ? "Kontrol ediliyor…" : "Bağlan")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
-                        .frame(maxWidth: .infinity)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isChecking)
+
+                        Button {
+                            showScanner = true
+                        } label: {
+                            Image(systemName: "qrcode.viewfinder")
+                                .font(.system(size: 20))
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isChecking)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isChecking)
                 }
 
                 if let errorMessage {
@@ -120,18 +133,46 @@ struct SetupView: View {
             }
             .padding(24)
         }
+        .fullScreenCover(isPresented: $showScanner) {
+            ScannerSheet { code in
+                connect(input: code)
+            }
+        }
     }
 
     private func connect() {
-        guard let url = ServerStore.normalize(address) else {
-            errorMessage = "Geçerli bir adres girin (örnek: 192.168.1.33:4096)."
-            pendingURL = nil
-            return
-        }
-        isChecking = true
+        connect(input: address)
+    }
+
+    private func connect(input: String) {
         errorMessage = nil
         pendingURL = nil
 
+        // QR / eşleştirme yükü ise kodu sunucuda jetonla değiştir.
+        if let link = PairingLink.decodeText(input) {
+            isChecking = true
+            Task {
+                defer { isChecking = false }
+                do {
+                    let result = try await link.redeem()
+                    serverStore.upsert(
+                        id: nil,
+                        name: link.name ?? result.url.host ?? "Sunucu",
+                        url: result.url,
+                        password: result.token
+                    )
+                } catch {
+                    errorMessage = "Eşleştirme başarısız: \(error.localizedDescription)"
+                }
+            }
+            return
+        }
+
+        guard let url = ServerStore.normalize(input) else {
+            errorMessage = "Geçerli bir adres girin (örnek: 192.168.1.33:4096)."
+            return
+        }
+        isChecking = true
         Task {
             defer { isChecking = false }
             do {

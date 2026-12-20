@@ -124,6 +124,9 @@ final class ServerStore: ObservableObject {
         }
         if components.scheme == nil { components.scheme = "http" }
         if components.scheme == "http", components.port == nil { components.port = 4096 }
+        // Sadece sunucu adresi: sorgu ve çapa kısmı istek yolunu bozmasın.
+        components.query = nil
+        components.fragment = nil
         return components.url
     }
 }
