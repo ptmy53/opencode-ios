@@ -23,6 +23,30 @@ struct SessionListView: View {
             }
             .navigationTitle("OpenCode")
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Menu {
+                        ForEach(serverStore.servers) { server in
+                            Button {
+                                serverStore.select(server.id)
+                            } label: {
+                                if server.id == serverStore.selectedID {
+                                    Label(server.name, systemImage: "checkmark")
+                                } else {
+                                    Text(server.name)
+                                }
+                            }
+                        }
+                        Divider()
+                        Button("Sunucuları yönet…") { showSettings = true }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(serverStore.selectedServer?.name ?? "Sunucu")
+                                .font(.headline)
+                            Image(systemName: "chevron.down")
+                                .font(.caption2)
+                        }
+                    }
+                }
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
                         showSettings = true

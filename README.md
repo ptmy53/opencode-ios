@@ -25,6 +25,15 @@ IPA bağlantısı sabittir; her yeni derleme aynı adrese yüklenir. `OpenCode-I
 
 Bir eşleştirme bağlantısı QR kodda `opencode-ios://pair?...` biçiminde gelirse uygulama doğrudan açılır ve sunucuyu kendisi eşleştirir. `https://` içeren QR kodlarını iOS her zaman Safari'de açar; bu değiştirilemez.
 
+## Uzaktan bağlantı
+
+Uygulama birden fazla sunucuyu kaydeder; üstteki sunucu menüsünden yerel ve uzak adres arasında geçiş yapabilirsiniz. Uzaktan erişim için sunucuyu dışarıya açmanız gerekir; iki güvenli seçenek:
+
+- **VPN (önerilen):** Bilgisayara ve iPhone'a [Tailscale](https://tailscale.com) (veya NetBird) kurun. Telefondan bilgisayarın Tailscale IP'sini `http://100.x.y.z:4096` olarak girin. Port açmanız gerekmez.
+- **Tünel:** Bilgisayarda `cloudflared tunnel --url http://localhost:4096` çalıştırın ve çıkan `https://...` adresini uygulamaya girin. Kalıcı adres için isimli tünel kullanın.
+
+Sunucu şifresi erişimi korur; şifreyi kimseyle paylaşmayın. Yönlendirici portu açmak (port forwarding) mümkün ama önerilmez.
+
 ## Derleme
 
 IPA, GitHub Actions ile macOS üzerinde otomatik üretilir (`.github/workflows/build-ipa.yml`). Her `main` push'unda imzasız bir IPA derlenir ve release olarak yayınlanır.

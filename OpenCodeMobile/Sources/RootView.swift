@@ -10,7 +10,7 @@ struct RootView: View {
         Group {
             if serverStore.serverURL != nil {
                 SessionListView()
-                    .id(serverStore.serverURL?.absoluteString ?? "")
+                    .id((serverStore.selectedID?.uuidString ?? "") + "|" + (serverStore.serverURL?.absoluteString ?? ""))
             } else {
                 SetupView()
             }

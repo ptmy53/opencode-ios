@@ -4,46 +4,111 @@ struct SettingsSheet: View {
     @EnvironmentObject private var serverStore: ServerStore
     @Environment(\.dismiss) private var dismiss
 
+    @State private var editingID: UUID?
+    @State private var name = ""
     @State private var address = ""
     @State private var password = ""
+    @State private var isAdding = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Sunucu") {
-                    TextField("192.168.1.33:4096", text: $address)
+                Section("Kayıtlı sunucular") {
+                    ForEach(serverStore.servers) { server in
+                        Button {
+                            select(server)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(server.name)
+                                        .foregroundStyle(.primary)
+                                    Text(server.urlString)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if server.id == serverStore.selectedID {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                        }
+                    }
+                    .onDelete(perform: delete)
+                    Button("Yeni sunucu ekle") { startAdding() }
+                }
+
+                Section(isAdding ? "Yeni sunucu" : "Sunucuyu düzenle") {
+                    TextField("Ad", text: $name)
+                    TextField("Adres", text: $address)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    SecureField("Sunucu şifresi", text: $password)
+                    SecureField("Şifre", text: $password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button("Kaydet") {
-                        guard let url = ServerStore.normalize(address) else { return }
-                        serverStore.save(url: url, password: password)
-                        dismiss()
-                    }
-                    Button("Bağlantıyı kes", role: .destructive) {
-                        serverStore.disconnect()
-                        dismiss()
-                    }
+                    Button("Kaydet") { save() }
+                        .disabled(ServerStore.normalize(address) == nil)
+                }
+
+                Section("Uzaktan bağlantı") {
+                    Text("Aynı ağ dışından bağlanmak için bilgisayarda ve telefonda Tailscale/NetBird gibi bir VPN kullanın veya sunucuyu bir tünelle (ör. Cloudflare Tunnel) yayınlayın. Uygulamaya verilen adresi girin; erişimi sunucu şifresi korur.")
+                        .font(.footnote)
                 }
 
                 Section("Nasıl başlatılır?") {
-                    Text("Bilgisayarda server/start-opencode-phone.bat dosyasını çalıştırın. Telefon aynı Wi-Fi ağında olmalı. Şifre konsolda yazar (server/opencode-password.txt).")
+                    Text("Bilgisayarda server/start-opencode-phone.bat dosyasını çalıştırın. Şifre server/opencode-password.txt dosyasında.")
                         .font(.footnote)
                 }
             }
-            .navigationTitle("Ayarlar")
+            .navigationTitle("Sunucular")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Bitti") { dismiss() }
                 }
             }
-            .onAppear {
-                address = serverStore.serverURL?.absoluteString ?? ""
-                password = serverStore.password
-            }
+            .onAppear(perform: loadSelected)
         }
+    }
+
+    private func loadSelected() {
+        isAdding = false
+        guard let server = serverStore.selectedServer else {
+            editingID = nil
+            name = ""
+            address = ""
+            password = ""
+            return
+        }
+        editingID = server.id
+        name = server.name
+        address = server.urlString
+        password = server.password
+    }
+
+    private func select(_ server: SavedServer) {
+        serverStore.select(server.id)
+        loadSelected()
+    }
+
+    private func startAdding() {
+        isAdding = true
+        editingID = nil
+        name = ""
+        address = ""
+        password = ""
+    }
+
+    private func save() {
+        guard let url = ServerStore.normalize(address) else { return }
+        serverStore.upsert(id: isAdding ? nil : editingID, name: name, url: url, password: password)
+        isAdding = false
+        loadSelected()
+    }
+
+    private func delete(at offsets: IndexSet) {
+        let ids = Set(offsets.map { serverStore.servers[$0].id })
+        serverStore.remove(ids: ids)
+        loadSelected()
     }
 }

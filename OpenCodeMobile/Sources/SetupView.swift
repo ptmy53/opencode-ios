@@ -24,8 +24,40 @@ struct SetupView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                if !serverStore.servers.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Kayıtlı sunucular")
+                            .font(.headline)
+                        ForEach(serverStore.servers) { server in
+                            Button {
+                                serverStore.select(server.id)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(server.name)
+                                            .foregroundStyle(.primary)
+                                        Text(server.urlString)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(12)
+                                .background(
+                                    Color(UIColor.secondarySystemBackground),
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Sunucu adresi")
+                    Text("Yeni sunucu")
                         .font(.headline)
                     TextField("192.168.1.33:4096", text: $address)
                         .keyboardType(.URL)
@@ -34,9 +66,7 @@ struct SetupView: View {
                         .textFieldStyle(.roundedBorder)
                         .disabled(isChecking)
 
-                    Text("Sunucu şifresi")
-                        .font(.headline)
-                    SecureField("Konsolda yazan şifre (boş bırakılabilir)", text: $password)
+                    SecureField("Sunucu şifresi (boş bırakılabilir)", text: $password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .textFieldStyle(.roundedBorder)
@@ -59,8 +89,13 @@ struct SetupView: View {
                             .font(.footnote)
                             .foregroundStyle(.orange)
                         if let pendingURL {
-                            Button("Yine de aç: \(pendingURL.absoluteString)") {
-                                serverStore.save(url: pendingURL, password: password)
+                            Button("Yine de kaydet: \(pendingURL.absoluteString)") {
+                                serverStore.upsert(
+                                    id: nil,
+                                    name: pendingURL.host ?? "Sunucu",
+                                    url: pendingURL,
+                                    password: password
+                                )
                             }
                             .font(.footnote)
                         }
@@ -68,11 +103,17 @@ struct SetupView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Nasıl başlatılır?")
+                    Text("Yerel bağlantı")
                         .font(.headline)
-                    Text("1. Bilgisayarda OpenCode sunucusunu başlatın (start-opencode-phone.bat).")
-                    Text("2. Telefon bilgisayarla aynı Wi-Fi ağında olsun.")
-                    Text("3. Ekranda yazan adresi ve şifreyi yukarıya girin.")
+                    Text("Bilgisayarda server/start-opencode-phone.bat dosyasını çalıştırın, telefonla aynı Wi-Fi ağında olun ve ekranda yazan adresi girin.")
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Uzaktan bağlantı")
+                        .font(.headline)
+                    Text("Bilgisayarda ve telefonda Tailscale/NetBird gibi bir VPN kullanın veya sunucuyu Cloudflare Tunnel gibi bir tünelle yayınlayın. Uygulamaya verilen uzak adresi (ör. https://sunucum.example.com) ve şifreyi girin.")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -95,7 +136,7 @@ struct SetupView: View {
             defer { isChecking = false }
             do {
                 try await Self.probe(url, password: password)
-                serverStore.save(url: url, password: password)
+                serverStore.upsert(id: nil, name: url.host ?? "Sunucu", url: url, password: password)
             } catch {
                 pendingURL = url
                 errorMessage = error.localizedDescription
