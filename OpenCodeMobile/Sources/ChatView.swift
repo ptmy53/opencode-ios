@@ -22,9 +22,14 @@ struct ChatView: View {
                             .frame(maxWidth: .infinity, alignment: .center)
                             .padding(.top, 40)
                     }
-                    ForEach(messages) { message in
-                        MessageRow(message: message)
-                            .id(message.id)
+                    ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                        MessageRow(
+                            message: message,
+                            showsMark: message.type != "assistant"
+                                || index == 0
+                                || messages[index - 1].type != "assistant"
+                        )
+                        .id(message.id)
                     }
                     if isActive {
                         HStack(spacing: 8) {

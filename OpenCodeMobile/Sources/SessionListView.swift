@@ -27,7 +27,7 @@ struct SessionListView: View {
             .navigationTitle("OpenCode")
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Oturum ara")
             .toolbar {
-                ToolbarItem(placement: .principal) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Menu {
                         ForEach(serverStore.servers) { server in
                             Button {
@@ -43,24 +43,15 @@ struct SessionListView: View {
                         Divider()
                         Button("Sunucuları yönet…") { showSettings = true }
                     } label: {
-                        HStack(spacing: 4) {
-                            Text(serverStore.selectedServer?.name ?? "Sunucu")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.text)
-                            Image(systemName: "chevron.down")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.textWeak)
-                        }
+                        Image(systemName: "server.rack")
                     }
                 }
-                ToolbarItem(placement: .navigationBarLeading) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button {
                         showSettings = true
                     } label: {
                         Image(systemName: "gearshape")
                     }
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         createSession()
                     } label: {

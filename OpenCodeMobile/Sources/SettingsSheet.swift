@@ -10,6 +10,7 @@ struct SettingsSheet: View {
     @State private var password = ""
     @State private var isAdding = false
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("textSize") private var textSize = "system"
 
     var body: some View {
         NavigationStack {
@@ -21,6 +22,13 @@ struct SettingsSheet: View {
                         Text("Koyu").tag("dark")
                     }
                     .pickerStyle(.segmented)
+
+                    Picker("Yazı boyutu", selection: $textSize) {
+                        Text("Sistem").tag("system")
+                        Text("Küçük").tag("small")
+                        Text("Büyük").tag("large")
+                        Text("Çok büyük").tag("xlarge")
+                    }
                 }
 
                 Section("Kayıtlı sunucular") {

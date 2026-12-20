@@ -19,6 +19,7 @@ struct OpenCodeMark: View {
 
 struct MessageRow: View {
     let message: Message
+    var showsMark = true
 
     var body: some View {
         switch message.type {
@@ -58,27 +59,33 @@ struct MessageRow: View {
     }
 
     private var assistantContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                OpenCodeMark(size: 12)
-                Text("OpenCode")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(AppTheme.textWeak)
-            }
-            ForEach(Array((message.content ?? []).enumerated()), id: \.offset) { _, part in
-                if part.type == "text", let text = part.text, !text.isEmpty {
-                    MarkdownText(text: text)
-                } else if part.type == "tool" {
-                    ToolRow(part: part)
+        HStack(alignment: .top, spacing: 10) {
+            Group {
+                if showsMark {
+                    OpenCodeMark(size: 14)
+                } else {
+                    Color.clear
                 }
             }
-            if let error = message.error?.message {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+            .frame(width: 14, height: 14)
+            .padding(.top, 3)
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array((message.content ?? []).enumerated()), id: \.offset) { _, part in
+                    if part.type == "text", let text = part.text, !text.isEmpty {
+                        MarkdownText(text: text)
+                    } else if part.type == "tool" {
+                        ToolRow(part: part)
+                    }
+                }
+                if let error = message.error?.message {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func systemRow(icon: String, text: String) -> some View {
