@@ -78,6 +78,15 @@ struct SettingsSheet: View {
                     Text("Bilgisayarda server/start-opencode-phone.bat dosyasını çalıştırın. Şifre server/opencode-password.txt dosyasında.")
                         .font(.footnote)
                 }
+
+                Section("Uygulama") {
+                    HStack {
+                        Text("Sürüm")
+                        Spacer()
+                        Text(Self.versionText)
+                            .foregroundStyle(AppTheme.textWeak)
+                    }
+                }
             }
             .navigationTitle("Sunucular")
             .scrollContentBackground(.hidden)
@@ -89,6 +98,12 @@ struct SettingsSheet: View {
             }
             .onAppear(perform: loadSelected)
         }
+    }
+
+    static var versionText: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return "\(short) (\(build))"
     }
 
     private func loadSelected() {
