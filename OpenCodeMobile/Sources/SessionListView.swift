@@ -5,6 +5,7 @@ struct SessionListView: View {
 
     @State private var sessions: [SessionSummary] = []
     @State private var path: [SessionSummary] = []
+    @State private var search = ""
     @State private var isLoading = false
     @State private var isCreating = false
     @State private var errorMessage: String?
@@ -15,13 +16,16 @@ struct SessionListView: View {
             Group {
                 if sessions.isEmpty && isLoading {
                     ProgressView()
-                } else if sessions.isEmpty {
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if filteredSessions.isEmpty {
                     emptyState
                 } else {
                     sessionList
                 }
             }
+            .background(AppTheme.canvas)
             .navigationTitle("OpenCode")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Oturum ara")
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Menu {
@@ -42,8 +46,10 @@ struct SessionListView: View {
                         HStack(spacing: 4) {
                             Text(serverStore.selectedServer?.name ?? "Sunucu")
                                 .font(.headline)
+                                .foregroundStyle(AppTheme.text)
                             Image(systemName: "chevron.down")
                                 .font(.caption2)
+                                .foregroundStyle(AppTheme.textWeak)
                         }
                     }
                 }
@@ -80,38 +86,49 @@ struct SessionListView: View {
         }
     }
 
+    private var filteredSessions: [SessionSummary] {
+        guard !search.isEmpty else { return sessions }
+        return sessions.filter { $0.displayTitle.localizedCaseInsensitiveContains(search) }
+    }
+
     private var sessionList: some View {
         List {
-            ForEach(sessions) { session in
+            ForEach(filteredSessions) { session in
                 NavigationLink(value: session) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(session.displayTitle)
                             .font(.body.weight(.medium))
+                            .foregroundStyle(AppTheme.text)
                             .lineLimit(1)
                         if let date = session.updatedDate {
                             Text(date.formatted(date: .abbreviated, time: .shortened))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppTheme.textWeak)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 3)
                 }
+                .listRowBackground(AppTheme.canvas)
             }
             .onDelete(perform: delete)
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(AppTheme.canvas)
     }
 
     private var emptyState: some View {
         VStack(spacing: 14) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("Henüz oturum yok")
+            OpenCodeMark(size: 34)
+            Text(search.isEmpty ? "Henüz oturum yok" : "Sonuç yok")
                 .font(.headline)
-            Button("Yeni oturum") { createSession() }
-                .buttonStyle(.borderedProminent)
+                .foregroundStyle(AppTheme.text)
+            if search.isEmpty {
+                Button("Yeni oturum") { createSession() }
+                    .buttonStyle(.borderedProminent)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var errorBinding: Binding<Bool> {
@@ -151,8 +168,9 @@ struct SessionListView: View {
 
     private func delete(at offsets: IndexSet) {
         guard let client = serverStore.client else { return }
-        let targets = offsets.map { sessions[$0] }
-        sessions.remove(atOffsets: offsets)
+        let targets = offsets.map { filteredSessions[$0] }
+        let targetIDs = Set(targets.map(\.id))
+        sessions.removeAll { targetIDs.contains($0.id) }
         Task {
             for session in targets {
                 do {

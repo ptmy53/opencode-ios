@@ -9,10 +9,20 @@ struct SettingsSheet: View {
     @State private var address = ""
     @State private var password = ""
     @State private var isAdding = false
+    @AppStorage("appearance") private var appearance = "system"
 
     var body: some View {
         NavigationStack {
             Form {
+                Section("Görünüm") {
+                    Picker("Tema", selection: $appearance) {
+                        Text("Sistem").tag("system")
+                        Text("Açık").tag("light")
+                        Text("Koyu").tag("dark")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
                 Section("Kayıtlı sunucular") {
                     ForEach(serverStore.servers) { server in
                         Button {
@@ -62,6 +72,8 @@ struct SettingsSheet: View {
                 }
             }
             .navigationTitle("Sunucular")
+            .scrollContentBackground(.hidden)
+            .background(AppTheme.canvas)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Bitti") { dismiss() }

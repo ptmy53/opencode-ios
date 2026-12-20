@@ -1,5 +1,22 @@
 import SwiftUI
 
+struct OpenCodeMark: View {
+    var size: CGFloat = 14
+
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .strokeBorder(AppTheme.text, lineWidth: max(1, size * 0.12))
+            Rectangle()
+                .fill(AppTheme.textWeak)
+                .frame(width: size * 0.45, height: size * 0.45)
+                .offset(y: size * 0.08)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 struct MessageRow: View {
     let message: Message
 
@@ -28,19 +45,26 @@ struct MessageRow: View {
 
     private var userBubble: some View {
         HStack {
-            Spacer(minLength: 40)
+            Spacer(minLength: 48)
             Text(message.text ?? "")
+                .foregroundStyle(AppTheme.text)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.vertical, 9)
                 .background(
-                    Color.accentColor.opacity(0.16),
+                    AppTheme.userBubble,
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                 )
         }
     }
 
     private var assistantContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                OpenCodeMark(size: 12)
+                Text("OpenCode")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(AppTheme.textWeak)
+            }
             ForEach(Array((message.content ?? []).enumerated()), id: \.offset) { _, part in
                 if part.type == "text", let text = part.text, !text.isEmpty {
                     MarkdownText(text: text)
@@ -63,9 +87,11 @@ struct MessageRow: View {
                 .font(.caption)
             Text(text)
                 .font(.caption)
-                .lineLimit(3)
+                .lineLimit(4)
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(AppTheme.textTertiary)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .multilineTextAlignment(.center)
         .padding(.vertical, 2)
     }
 }
@@ -73,17 +99,65 @@ struct MessageRow: View {
 struct MarkdownText: View {
     let text: String
 
-    var body: some View {
-        Text(attributed)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    enum Segment {
+        case text(String)
+        case code(String)
     }
 
-    private var attributed: AttributedString {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(Self.segments(of: text).enumerated()), id: \.offset) { _, segment in
+                switch segment {
+                case .text(let value):
+                    Text(Self.attributed(value))
+                        .foregroundStyle(AppTheme.bodyText)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                case .code(let value):
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Text(value)
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundStyle(AppTheme.bodyText)
+                            .padding(10)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AppTheme.canvasWeak, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(AppTheme.border.opacity(0.4))
+                    )
+                }
+            }
+        }
+    }
+
+    static func attributed(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace
         )
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
+    static func segments(of text: String) -> [Segment] {
+        var result: [Segment] = []
+        var remaining = Substring(text)
+        while let fence = remaining.range(of: "```") {
+            let before = String(remaining[..<fence.lowerBound])
+            if !before.isEmpty { result.append(.text(before)) }
+            var rest = remaining[fence.upperBound...]
+            if let newline = rest.firstIndex(of: "\n") {
+                rest = rest[rest.index(after: newline)...]
+            }
+            if let end = rest.range(of: "```") {
+                result.append(.code(String(rest[..<end.lowerBound])))
+                remaining = rest[end.upperBound...]
+            } else {
+                result.append(.code(String(rest)))
+                remaining = Substring("")
+            }
+        }
+        if !remaining.isEmpty { result.append(.text(String(remaining))) }
+        return result
     }
 }
 
@@ -97,15 +171,20 @@ struct ToolRow: View {
                 .foregroundStyle(color)
             Text(part.name ?? "araç")
                 .font(.caption.weight(.medium))
+                .foregroundStyle(AppTheme.text)
             Text(statusText)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textWeak)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .background(
-            Color(UIColor.tertiarySystemBackground),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            AppTheme.canvasWeak,
+            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(AppTheme.border.opacity(0.35))
         )
     }
 

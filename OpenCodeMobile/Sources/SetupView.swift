@@ -21,6 +21,7 @@ struct SetupView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                     Text("OpenCode")
                         .font(.largeTitle.bold())
+                        .foregroundStyle(AppTheme.text)
                     Text("Telefonunuzdan bilgisayarınızdaki OpenCode sunucusuna bağlanın.")
                         .foregroundStyle(.secondary)
                 }
@@ -48,7 +49,7 @@ struct SetupView: View {
                                 }
                                 .padding(12)
                                 .background(
-                                    Color(UIColor.secondarySystemBackground),
+                                    AppTheme.canvasWeak,
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 )
                             }
@@ -133,6 +134,7 @@ struct SetupView: View {
             }
             .padding(24)
         }
+        .background(AppTheme.canvas)
         .fullScreenCover(isPresented: $showScanner) {
             ScannerSheet { code in
                 connect(input: code)

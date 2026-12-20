@@ -14,11 +14,11 @@ struct ChatView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     if messages.isEmpty {
                         Text("Mesaj yok. Aşağıdan bir şey yazın.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textTertiary)
                             .frame(maxWidth: .infinity, alignment: .center)
                             .padding(.top, 40)
                     }
@@ -26,21 +26,26 @@ struct ChatView: View {
                         MessageRow(message: message)
                             .id(message.id)
                     }
+                    if isActive {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("OpenCode çalışıyor…")
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.textWeak)
+                        }
+                    }
                     Color.clear
                         .frame(height: 1)
                         .id("bottom")
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
+            .background(AppTheme.canvas)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages, perform: { _ in
-                if isActive {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo("bottom", anchor: .bottom)
-                    }
-                }
-            })
+            .onChange(of: messages, perform: { _ in scrollToBottom(proxy) })
+            .onChange(of: isActive, perform: { _ in scrollToBottom(proxy) })
             .safeAreaInset(edge: .bottom) {
                 composer
             }
@@ -56,15 +61,20 @@ struct ChatView: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: 10) {
             TextField("Mesaj yazın…", text: $draft, axis: .vertical)
                 .lineLimit(1...6)
                 .textFieldStyle(.plain)
+                .foregroundStyle(AppTheme.text)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background(
-                    Color(UIColor.secondarySystemBackground),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    AppTheme.canvasWeak,
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(AppTheme.border.opacity(0.4))
                 )
 
             if isActive {
@@ -79,19 +89,16 @@ struct ChatView: View {
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppTheme.canvas)
                         .frame(width: 38, height: 38)
-                        .background(
-                            canSend ? Color.accentColor : Color.gray,
-                            in: Circle()
-                        )
+                        .background(canSend ? AppTheme.accent : AppTheme.textTertiary, in: Circle())
                 }
                 .disabled(!canSend || isSending)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.regularMaterial)
+        .background(AppTheme.canvas)
     }
 
     private var canSend: Bool {
@@ -103,6 +110,12 @@ struct ChatView: View {
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            proxy.scrollTo("bottom", anchor: .bottom)
+        }
     }
 
     @MainActor
