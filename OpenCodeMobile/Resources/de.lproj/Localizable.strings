@@ -53,3 +53,8 @@
 "Bilgisayarda ve telefonda Tailscale/NetBird gibi bir VPN kullanın veya sunucuyu Cloudflare Tunnel gibi bir tünelle yayınlayın. Uygulamaya verilen uzak adresi (ör. https://sunucum.example.com) ve şifreyi girin." = "Verwenden Sie ein VPN wie Tailscale/NetBird auf Computer und Telefon oder veröffentlichen Sie den Server über einen Tunnel wie Cloudflare Tunnel. Geben Sie die Remote-Adresse (z. B. https://meinserver.example.com) und das Passwort ein.";
 "Aynı ağ dışından bağlanmak için bilgisayarda ve telefonda Tailscale/NetBird gibi bir VPN kullanın veya sunucuyu bir tünelle (ör. Cloudflare Tunnel) yayınlayın. Uygulamaya verilen adresi girin; erişimi sunucu şifresi korur." = "Für Verbindungen von außerhalb: VPN wie Tailscale/NetBird auf Computer und Telefon nutzen oder den Server über einen Tunnel (z. B. Cloudflare Tunnel) veröffentlichen. Geben Sie die erhaltene Adresse ein; das Server-Passwort schützt den Zugriff.";
 "Bilgisayarda server/start-opencode-phone.bat dosyasını çalıştırın. Şifre server/opencode-password.txt dosyasında." = "Starten Sie server/start-opencode-phone.bat auf dem Computer. Das Passwort steht in server/opencode-password.txt.";
+"Dosyalar" = "Dateien";
+"G�nderiliyor�" = "Wird gesendet�";
+"�st klas�r" = "�bergeordneter Ordner";
+"Klas�r bo�" = "Ordner ist leer";
+"Ek g�nderildi" = "Anhang gesendet";

@@ -53,3 +53,8 @@
 "Bilgisayarda ve telefonda Tailscale/NetBird gibi bir VPN kullanın veya sunucuyu Cloudflare Tunnel gibi bir tünelle yayınlayın. Uygulamaya verilen uzak adresi (ör. https://sunucum.example.com) ve şifreyi girin." = "在电脑和手机上使用 Tailscale/NetBird 之类的 VPN，或用 Cloudflare Tunnel 之类的隧道公开服务器。输入提供的远程地址（例如 https://sunucum.example.com）和密码。";
 "Aynı ağ dışından bağlanmak için bilgisayarda ve telefonda Tailscale/NetBird gibi bir VPN kullanın veya sunucuyu bir tünelle (ör. Cloudflare Tunnel) yayınlayın. Uygulamaya verilen adresi girin; erişimi sunucu şifresi korur." = "要从网络外部连接，请在电脑和手机上使用 Tailscale/NetBird 之类的 VPN，或通过隧道（例如 Cloudflare Tunnel）公开服务器。输入提供的地址；服务器密码保护访问。";
 "Bilgisayarda server/start-opencode-phone.bat dosyasını çalıştırın. Şifre server/opencode-password.txt dosyasında." = "在电脑上运行 server/start-opencode-phone.bat。密码保存在 server/opencode-password.txt。";
+"Dosyalar" = "??";
+"G�nderiliyor�" = "????�";
+"�st klas�r" = "?????";
+"Klas�r bo�" = "?????";
+"Ek g�nderildi" = "?????";

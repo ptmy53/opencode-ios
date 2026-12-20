@@ -77,6 +77,24 @@ struct APIClient {
         return box.data
     }
 
+    func listDirectory(_ path: String?) async throws -> DirectoryListing {
+        var query: [URLQueryItem] = []
+        if let path {
+            query.append(URLQueryItem(name: "path", value: path))
+        }
+        return try await request("/api/fs/list", query: query)
+    }
+
+    /// Dosyayı sunucudan indirir: klasörü location, adı göreli yol olarak verir.
+    func readFile(path: String) async throws -> Data {
+        let parent = (path as NSString).deletingLastPathComponent
+        let name = (path as NSString).lastPathComponent
+        return try await raw(
+            "/api/fs/read/\(name)",
+            query: [URLQueryItem(name: "location[directory]", value: parent)]
+        )
+    }
+
     func switchModel(sessionID: String, modelID: String, providerID: String, variant: String?) async throws {
         var model: [String: Any] = ["id": modelID, "providerID": providerID]
         if let variant, !variant.isEmpty { model["variant"] = variant }
@@ -206,6 +224,24 @@ struct CommandInfo: Decodable, Identifiable {
     var description: String?
 
     var id: String { name }
+}
+
+struct DirectoryEntry: Decodable, Identifiable, Hashable {
+    var path: String
+    var type: String
+
+    var id: String { path }
+    var isDirectory: Bool { type == "directory" }
+    var name: String { (path as NSString).lastPathComponent }
+}
+
+struct DirectoryListing: Decodable {
+    struct Location: Decodable {
+        var directory: String
+    }
+
+    var location: Location
+    var data: [DirectoryEntry]
 }
 
 enum ServerID {

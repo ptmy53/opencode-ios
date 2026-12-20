@@ -30,6 +30,12 @@ struct ModelGroup: Identifiable {
     var id: String { provider }
 }
 
+struct PendingEcho {
+    var text: String
+    var fileCount: Int
+    var sentAt: Date
+}
+
 struct PendingAttachment: Identifiable {
     var id = UUID()
     var name: String
@@ -66,6 +72,8 @@ struct ChatView: View {
     @State private var agents: [AgentInfo] = []
     @State private var selectedAgent: AgentInfo?
     @State private var commands: [CommandInfo] = []
+    @State private var pendingEcho: PendingEcho?
+    @State private var showFileBrowser = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -89,13 +97,18 @@ struct ChatView: View {
                                 NoticeRow(icon: icon, text: text)
                             }
                         }
+                        if let pendingEcho {
+                            pendingEchoRow(pendingEcho)
+                        }
                         if isActive {
                             HStack(spacing: 8) {
+                                OpenCodeMark(size: 13)
                                 ProgressView()
                                     .controlSize(.small)
-                                Text("OpenCode çalışıyor…")
+                                Text(activityText)
                                     .font(.caption)
                                     .foregroundStyle(AppTheme.textWeak)
+                                    .lineLimit(1)
                             }
                         }
                         Color.clear
@@ -152,6 +165,34 @@ struct ChatView: View {
             Button("Tamam") {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .sheet(isPresented: $showFileBrowser) {
+            FileBrowserView()
+                .environmentObject(serverStore)
+        }
+    }
+
+    private func pendingEchoRow(_ echo: PendingEcho) -> some View {
+        HStack {
+            Spacer(minLength: 48)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(echo.text)
+                    .foregroundStyle(AppTheme.text)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(
+                        AppTheme.userBubble,
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
+                HStack(spacing: 6) {
+                    if echo.fileCount > 0 {
+                        Label("\(echo.fileCount) ek", systemImage: "paperclip")
+                    }
+                    Text("Gönderiliyor…")
+                }
+                .font(.caption2)
+                .foregroundStyle(AppTheme.textTertiary)
+            }
         }
     }
 
@@ -260,6 +301,11 @@ struct ChatView: View {
                 insert("! ")
             } label: {
                 Label("Kabuk komutu", systemImage: "terminal")
+            }
+            Button {
+                showFileBrowser = true
+            } label: {
+                Label("Dosyalar", systemImage: "folder")
             }
         } label: {
             Image(systemName: "plus")
@@ -406,6 +452,24 @@ struct ChatView: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
     }
 
+    private var activityText: String {
+        guard let last = messages.last(where: { $0.type == "assistant" }),
+              let part = last.content?.last else {
+            return "Düşünüyor…"
+        }
+        if part.type == "tool" {
+            let status = part.state?.status ?? ""
+            if status == "running" || status == "pending" {
+                return "Çalışıyor: \(part.name ?? "araç")"
+            }
+            return "Düşünüyor…"
+        }
+        if part.type == "text", !(part.text ?? "").isEmpty {
+            return "Yazıyor…"
+        }
+        return "Düşünüyor…"
+    }
+
     private var errorBinding: Binding<Bool> {
         Binding(
             get: { errorMessage != nil },
@@ -461,6 +525,17 @@ struct ChatView: View {
                     playNotification(for: newest)
                 }
                 messages = ordered
+            }
+            if let echo = pendingEcho {
+                let matched = ordered.suffix(5).contains { message in
+                    message.type == "user" && (
+                        (message.text ?? "") == echo.text
+                        || (echo.fileCount > 0 && !(message.files ?? []).isEmpty)
+                    )
+                }
+                if matched || Date().timeIntervalSince(echo.sentAt) > 15 {
+                    pendingEcho = nil
+                }
             }
             BackgroundState.update(
                 server: serverStore.selectedServer,
@@ -564,6 +639,11 @@ struct ChatView: View {
 
         draft = ""
         attachments = []
+        pendingEcho = PendingEcho(
+            text: text.isEmpty ? "Ek gönderildi" : text,
+            fileCount: outgoing.count,
+            sentAt: Date()
+        )
         isSending = true
         Task {
             defer { isSending = false }
