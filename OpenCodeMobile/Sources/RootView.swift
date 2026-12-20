@@ -44,7 +44,12 @@ struct RootView: View {
             defer { isPairing = false }
             do {
                 let result = try await link.redeem()
-                serverStore.save(url: result.url, password: result.token)
+                serverStore.upsert(
+                    id: nil,
+                    name: result.url.host ?? "Sunucu",
+                    url: result.url,
+                    password: result.token
+                )
             } catch {
                 pairingMessage = "Eşleştirme başarısız: \(error.localizedDescription)"
             }
