@@ -82,24 +82,54 @@ struct SessionListView: View {
         return sessions.filter { $0.displayTitle.localizedCaseInsensitiveContains(search) }
     }
 
+    private static let accents: [Color] = [
+        AppTheme.dynamic(light: 0x2E7DE9, dark: 0x7AA2F7),
+        AppTheme.dynamic(light: 0x6A7EF3, dark: 0xB4BEFE),
+        AppTheme.dynamic(light: 0x7C6BF5, dark: 0xBD93F9),
+        AppTheme.dynamic(light: 0x31748F, dark: 0x9CCFD8),
+        AppTheme.dynamic(light: 0x0969DA, dark: 0x58A6FF),
+        AppTheme.dynamic(light: 0x1F7A4D, dark: 0x96E3A6),
+        AppTheme.dynamic(light: 0xA8326B, dark: 0xF799C6),
+        AppTheme.dynamic(light: 0xB05A1F, dark: 0xFAB283),
+    ]
+
+    private func accent(for session: SessionSummary) -> Color {
+        let sum = session.id.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        return Self.accents[abs(sum) % Self.accents.count]
+    }
+
+    private func initial(for session: SessionSummary) -> String {
+        String(session.displayTitle.prefix(1)).uppercased()
+    }
+
     private var sessionList: some View {
         List {
             ForEach(filteredSessions) { session in
                 NavigationLink(value: session) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(session.displayTitle)
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(AppTheme.text)
-                            .lineLimit(1)
-                        if let date = session.updatedDate {
-                            Text(date.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.textWeak)
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(accent(for: session).opacity(0.18))
+                            .frame(width: 38, height: 38)
+                            .overlay(
+                                Text(initial(for: session))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(accent(for: session))
+                            )
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(session.displayTitle)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(AppTheme.text)
+                                .lineLimit(1)
+                            if let date = session.updatedDate {
+                                Text(date.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.textWeak)
+                            }
                         }
                     }
                     .padding(.vertical, 3)
                 }
-                .listRowBackground(AppTheme.canvas)
+                .listRowBackground(accent(for: session).opacity(0.05))
             }
             .onDelete(perform: delete)
         }

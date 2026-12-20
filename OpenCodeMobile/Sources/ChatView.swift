@@ -7,6 +7,7 @@ struct AssistantGroup: Identifiable {
     let id: String
     var parts: [Message.ContentPart]
     var error: String?
+    var notified = false
 }
 
 enum ChatRow: Identifiable {
@@ -74,6 +75,8 @@ struct ChatView: View {
     @State private var commands: [CommandInfo] = []
     @State private var pendingEcho: PendingEcho?
     @State private var showFileBrowser = false
+    @State private var showCamera = false
+    @State private var notifiedIDs: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,7 +90,7 @@ struct ChatView: View {
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.top, 40)
                         }
-                        ForEach(Self.rows(from: messages)) { row in
+                        ForEach(Self.rows(from: messages, notified: notifiedIDs)) { row in
                             switch row {
                             case .user(let message):
                                 UserMessageRow(message: message)
@@ -169,6 +172,17 @@ struct ChatView: View {
         .sheet(isPresented: $showFileBrowser) {
             FileBrowserView()
                 .environmentObject(serverStore)
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker { data in
+                attachments.append(
+                    PendingAttachment(
+                        name: "kamera-\(attachments.count + 1).jpg",
+                        mime: "image/jpeg",
+                        data: data
+                    )
+                )
+            }
         }
     }
 
@@ -339,6 +353,11 @@ struct ChatView: View {
                 showPhotos = true
             } label: {
                 Label("Fotoğraf", systemImage: "photo")
+            }
+            Button {
+                showCamera = true
+            } label: {
+                Label("Kamera", systemImage: "camera")
             }
             Button {
                 showFileImporter = true
@@ -522,6 +541,7 @@ struct ChatView: View {
                    ordered.count > messages.count,
                    let newest = ordered.last,
                    newest.type == "assistant" {
+                    notifiedIDs.insert(newest.id)
                     playNotification(for: newest)
                 }
                 messages = ordered
@@ -740,7 +760,7 @@ struct ChatView: View {
         }
     }
 
-    static func rows(from messages: [Message]) -> [ChatRow] {
+    static func rows(from messages: [Message], notified: Set<String> = []) -> [ChatRow] {
         var rows: [ChatRow] = []
         var group: AssistantGroup?
 
@@ -758,6 +778,9 @@ struct ChatView: View {
                     group = AssistantGroup(id: message.id, parts: [], error: nil)
                 }
                 group?.parts.append(contentsOf: message.content ?? [])
+                if notified.contains(message.id) {
+                    group?.notified = true
+                }
                 if let error = message.error?.message {
                     group?.error = error
                 }

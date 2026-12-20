@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import UIKit
 
 @MainActor
@@ -27,7 +28,8 @@ final class NotificationSound {
             player?.currentTime = 0
             player?.play()
         } catch {
-            // Ses çalınamazsa titreşim yeterli.
+            // Ses çalınamazsa sistem sesiyle dene.
+            AudioServicesPlaySystemSound(1007)
         }
     }
 }

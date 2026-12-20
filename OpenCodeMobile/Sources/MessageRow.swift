@@ -73,6 +73,11 @@ struct AssistantMessageRow: View {
                 .padding(.top, 13)
 
             VStack(alignment: .leading, spacing: 8) {
+                if group.notified {
+                    Label("Yeni mesaj", systemImage: "bell.badge")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(AppTheme.accent)
+                }
                 ForEach(Array(group.parts.enumerated()), id: \.offset) { _, part in
                     if part.type == "text", let text = part.text, !text.isEmpty {
                         MarkdownText(text: text)
