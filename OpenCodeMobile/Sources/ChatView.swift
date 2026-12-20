@@ -423,9 +423,20 @@ struct ChatView: View {
         }
     }
 
-    private func playNotification() {
+    private func playNotification(for message: Message) {
         guard soundEnabled else { return }
-        NotificationSound.shared.play()
+        let text = message.content?
+            .compactMap(\.text)
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let body = text.isEmpty ? "Yeni yanıt geldi." : String(text.prefix(180))
+
+        if UIApplication.shared.applicationState == .active {
+            AppNotifications.show(title: session.displayTitle, body: body, sound: false)
+            NotificationSound.shared.play()
+        } else {
+            AppNotifications.show(title: session.displayTitle, body: body, sound: true)
+        }
     }
 
     @MainActor
@@ -443,11 +454,19 @@ struct ChatView: View {
             let fetched = try await client.messages(sessionID: session.id)
             let ordered = Array(fetched.reversed())
             if ordered != messages {
-                if !messages.isEmpty, ordered.count > messages.count, ordered.last?.type == "assistant" {
-                    playNotification()
+                if !messages.isEmpty,
+                   ordered.count > messages.count,
+                   let newest = ordered.last,
+                   newest.type == "assistant" {
+                    playNotification(for: newest)
                 }
                 messages = ordered
             }
+            BackgroundState.update(
+                server: serverStore.selectedServer,
+                session: session,
+                lastMessageID: ordered.last?.id
+            )
         } catch {
             if messages.isEmpty {
                 errorMessage = error.localizedDescription

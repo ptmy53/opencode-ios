@@ -1,10 +1,18 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct OpenCodeApp: App {
     @StateObject private var serverStore = ServerStore()
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("textSize") private var textSize = "system"
+
+    init() {
+        UNUserNotificationCenter.current().delegate = AppNotificationDelegate.shared
+        AppNotifications.requestAuthorization()
+        BackgroundRefresher.register()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -13,6 +21,11 @@ struct OpenCodeApp: App {
                 .tint(AppTheme.accent)
                 .preferredColorScheme(colorScheme)
                 .modifier(DynamicTypeModifier(size: dynamicTypeSize))
+                .onChange(of: scenePhase) { phase in
+                    if phase == .background {
+                        BackgroundRefresher.schedule()
+                    }
+                }
         }
     }
 

@@ -32,6 +32,12 @@ struct SettingsSheet: View {
                     }
 
                     Toggle("Bildirim sesi", isOn: $notificationSound)
+
+                    if notificationSound {
+                        Button("Sesi dene") {
+                            NotificationSound.shared.play()
+                        }
+                    }
                 }
 
                 Section("Kayıtlı sunucular") {
