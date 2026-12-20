@@ -17,34 +17,10 @@ struct OpenCodeMark: View {
     }
 }
 
-struct MessageRow: View {
+struct UserMessageRow: View {
     let message: Message
-    var showsMark = true
 
     var body: some View {
-        switch message.type {
-        case "user":
-            userBubble
-        case "assistant":
-            assistantContent
-        case "shell":
-            systemRow(icon: "terminal", text: message.command ?? "Kabuk komutu")
-        case "compaction":
-            systemRow(icon: "rectangle.compress.vertical", text: message.summary ?? "Bağlam sıkıştırıldı")
-        case "synthetic":
-            if let description = message.description {
-                systemRow(icon: "info.circle", text: description)
-            }
-        case "idle":
-            if message.outcome == "failed" {
-                systemRow(icon: "exclamationmark.triangle", text: message.error?.message ?? "Çalışma başarısız oldu")
-            }
-        default:
-            EmptyView()
-        }
-    }
-
-    private var userBubble: some View {
         HStack {
             Spacer(minLength: 48)
             Text(message.text ?? "")
@@ -57,44 +33,54 @@ struct MessageRow: View {
                 )
         }
     }
+}
 
-    private var assistantContent: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Group {
-                if showsMark {
-                    OpenCodeMark(size: 14)
-                } else {
-                    Color.clear
-                }
-            }
-            .frame(width: 14, height: 14)
-            .padding(.top, 3)
+struct AssistantMessageRow: View {
+    let group: AssistantGroup
 
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array((message.content ?? []).enumerated()), id: \.offset) { _, part in
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            OpenCodeMark(size: 14)
+                .padding(.top, 13)
+
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(group.parts.enumerated()), id: \.offset) { _, part in
                     if part.type == "text", let text = part.text, !text.isEmpty {
                         MarkdownText(text: text)
-                    } else if part.type == "tool" {
-                        ToolRow(part: part)
                     }
                 }
-                if let error = message.error?.message {
+                if let error = group.error {
                     Text(error)
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
             }
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                AppTheme.accent.opacity(0.10),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(AppTheme.accent.opacity(0.30))
+            )
         }
+        .padding(.trailing, 20)
     }
+}
 
-    private func systemRow(icon: String, text: String) -> some View {
+struct NoticeRow: View {
+    let icon: String
+    let text: String
+
+    var body: some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.caption)
             Text(text)
                 .font(.caption)
-                .lineLimit(4)
+                .lineLimit(3)
         }
         .foregroundStyle(AppTheme.textTertiary)
         .frame(maxWidth: .infinity, alignment: .center)
@@ -165,61 +151,5 @@ struct MarkdownText: View {
         }
         if !remaining.isEmpty { result.append(.text(String(remaining))) }
         return result
-    }
-}
-
-struct ToolRow: View {
-    let part: Message.ContentPart
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.caption)
-                .foregroundStyle(color)
-            Text(part.name ?? "araç")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(AppTheme.text)
-            Text(statusText)
-                .font(.caption2)
-                .foregroundStyle(AppTheme.textWeak)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            AppTheme.canvasWeak,
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(AppTheme.border.opacity(0.35))
-        )
-    }
-
-    private var status: String { part.state?.status ?? "" }
-
-    private var icon: String {
-        switch status {
-        case "completed": return "checkmark.circle"
-        case "error": return "xmark.octagon"
-        default: return "wrench.and.screwdriver"
-        }
-    }
-
-    private var color: Color {
-        switch status {
-        case "completed": return .green
-        case "error": return .red
-        default: return .orange
-        }
-    }
-
-    private var statusText: String {
-        switch status {
-        case "completed": return "tamamlandı"
-        case "error": return "hata"
-        case "running": return "çalışıyor"
-        case "pending": return "bekliyor"
-        default: return status
-        }
     }
 }

@@ -65,9 +65,23 @@ struct APIClient {
         return box.data
     }
 
-    func sendPrompt(sessionID: String, text: String, messageID: String) async throws {
-        let body = try JSONSerialization.data(withJSONObject: ["id": messageID, "text": text])
+    func sendPrompt(sessionID: String, text: String, messageID: String, files: [[String: String]] = []) async throws {
+        var payload: [String: Any] = ["id": messageID, "text": text]
+        if !files.isEmpty { payload["files"] = files }
+        let body = try JSONSerialization.data(withJSONObject: payload)
         _ = try await raw("/api/session/\(sessionID)/prompt", method: "POST", body: body)
+    }
+
+    func models() async throws -> [ModelInfo] {
+        let box: DataBox<[ModelInfo]> = try await request("/api/model")
+        return box.data
+    }
+
+    func switchModel(sessionID: String, modelID: String, providerID: String, variant: String?) async throws {
+        var model: [String: Any] = ["id": modelID, "providerID": providerID]
+        if let variant, !variant.isEmpty { model["variant"] = variant }
+        let body = try JSONSerialization.data(withJSONObject: ["model": model])
+        _ = try await raw("/api/session/\(sessionID)/model", method: "POST", body: body)
     }
 
     func interrupt(sessionID: String) async throws {
@@ -140,6 +154,27 @@ struct APIClient {
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else { throw APIError.http(http.statusCode) }
         return data
+    }
+}
+
+struct ModelInfo: Decodable, Identifiable {
+    struct Variant: Decodable {
+        var id: String
+    }
+
+    var catalogID: String?
+    var modelID: String
+    var providerID: String
+    var name: String
+    var enabled: Bool
+    var status: String
+    var variants: [Variant]?
+
+    var id: String { catalogID ?? "\(providerID)/\(modelID)" }
+
+    private enum CodingKeys: String, CodingKey {
+        case catalogID = "id"
+        case modelID, providerID, name, enabled, status, variants
     }
 }
 

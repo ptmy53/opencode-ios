@@ -5,10 +5,12 @@ OpenCode sunucusu için iOS 16+ üzerinde çalışan native SwiftUI istemcisi. T
 ## Özellikler
 
 - Sunucuya bağlanma (adres + isteğe bağlı şifre)
-- Oturum listesi: oluşturma, silme, yenileme
+- Oturum listesi: oluşturma, silme, arama, yenileme
 - Sohbet: mesaj gönderme, akış halinde yanıtları izleme (2 sn'de bir yenileme), çalışmayı durdurma
-- Araç (tool) çağrılarının durumunu gösterme
-- Markdown metin desteği
+- Fotoğraf ve dosya ekleme (en fazla 12 MB)
+- Model (AI) seçimi
+- Markdown ve kod bloğu desteği
+- Tema (sistem/açık/koyu) ve yazı boyutu ayarı
 
 ## Kurulum (TrollStore)
 

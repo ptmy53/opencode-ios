@@ -19,6 +19,13 @@ struct SessionSummary: Decodable, Identifiable, Hashable {
     var title: String?
     var time: TimeInfo
     var parentID: String?
+    var model: ModelRef?
+
+    struct ModelRef: Decodable, Hashable {
+        var id: String
+        var providerID: String
+        var variant: String?
+    }
 
     var isArchived: Bool { time.archived != nil }
 
