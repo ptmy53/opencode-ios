@@ -11,6 +11,7 @@ struct SettingsSheet: View {
     @State private var isAdding = false
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("textSize") private var textSize = "system"
+    @AppStorage("notificationSound") private var notificationSound = true
 
     var body: some View {
         NavigationStack {
@@ -29,6 +30,8 @@ struct SettingsSheet: View {
                         Text("Büyük").tag("large")
                         Text("Çok büyük").tag("xlarge")
                     }
+
+                    Toggle("Bildirim sesi", isOn: $notificationSound)
                 }
 
                 Section("Kayıtlı sunucular") {

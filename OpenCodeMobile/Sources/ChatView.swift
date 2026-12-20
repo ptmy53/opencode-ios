@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import AudioToolbox
 import PhotosUI
 import UniformTypeIdentifiers
 
@@ -46,6 +45,7 @@ struct ChatView: View {
 
     @EnvironmentObject private var serverStore: ServerStore
     @StateObject private var speech = SpeechInput()
+    @AppStorage("notificationSound") private var soundEnabled = true
 
     @State private var messages: [Message] = []
     @State private var draft = ""
@@ -424,8 +424,8 @@ struct ChatView: View {
     }
 
     private func playNotification() {
-        AudioServicesPlaySystemSound(1007)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        guard soundEnabled else { return }
+        NotificationSound.shared.play()
     }
 
     @MainActor
