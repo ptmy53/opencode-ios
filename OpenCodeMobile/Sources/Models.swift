@@ -60,6 +60,7 @@ struct Message: Decodable, Identifiable, Hashable {
             var status: String?
             var error: ErrorInfo?
             var content: [ToolContent]?
+            var input: ToolInput?
         }
 
         struct ToolContent: Decodable, Hashable {
@@ -68,6 +69,24 @@ struct Message: Decodable, Identifiable, Hashable {
             var mime: String?
             var uri: String?
             var name: String?
+        }
+
+        /// Araç girdisinden yalnızca gösterim için gereken alanlar; bilinmeyen türler yok sayılır.
+        struct ToolInput: Decodable, Hashable {
+            var filePath: String?
+            var path: String?
+            var command: String?
+
+            private enum CodingKeys: String, CodingKey {
+                case filePath, path, command
+            }
+
+            init(from decoder: any Decoder) throws {
+                guard let container = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+                filePath = (try? container.decodeIfPresent(String.self, forKey: .filePath)) ?? nil
+                path = (try? container.decodeIfPresent(String.self, forKey: .path)) ?? nil
+                command = (try? container.decodeIfPresent(String.self, forKey: .command)) ?? nil
+            }
         }
 
         var type: String

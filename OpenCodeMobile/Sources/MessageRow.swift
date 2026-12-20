@@ -66,6 +66,12 @@ struct UserMessageRow: View {
     }
 }
 
+struct ToolSummary {
+    var icon: String
+    var text: String
+    var running: Bool
+}
+
 struct AssistantMessageRow: View {
     let group: AssistantGroup
 
@@ -79,14 +85,61 @@ struct AssistantMessageRow: View {
                 return true
             }
             if part.type == "tool" {
-                return (part.state?.content ?? []).contains { content in
-                    content.type == "file"
-                        && (content.mime ?? "").hasPrefix("image/")
-                        && content.uri != nil
-                }
+                return true
             }
             return false
         }
+    }
+
+    private var toolSummaryLines: [ToolSummary] {
+        var edits: [String] = []
+        var shells = 0
+        var reads = 0
+        var others: [String] = []
+        var running = false
+
+        for part in group.parts where part.type == "tool" {
+            let name = part.name ?? "araç"
+            let status = part.state?.status ?? ""
+            if status == "running" || status == "pending" {
+                running = true
+            }
+            let file = part.state?.input?.filePath ?? part.state?.input?.path
+            switch name {
+            case "edit", "write", "patch", "multiedit", "apply_patch":
+                edits.append(file.map { ($0 as NSString).lastPathComponent } ?? "")
+            case "shell", "bash":
+                shells += 1
+            case "read":
+                reads += 1
+            default:
+                others.append(name)
+            }
+        }
+
+        var lines: [ToolSummary] = []
+        if !edits.isEmpty {
+            let unique = Array(Set(edits.filter { !$0.isEmpty })).sorted()
+            if edits.count == 1, let only = unique.first {
+                lines.append(ToolSummary(icon: "pencil", text: "Düzenlendi \(only)", running: running))
+            } else {
+                lines.append(ToolSummary(icon: "pencil", text: "\(edits.count) düzenleme", running: running))
+            }
+        }
+        if shells > 0 {
+            lines.append(ToolSummary(
+                icon: "terminal",
+                text: shells == 1 ? "1 komut çalıştırıldı" : "\(shells) komut çalıştırıldı",
+                running: running
+            ))
+        }
+        if reads > 0 {
+            lines.append(ToolSummary(icon: "doc.text.magnifyingglass", text: "\(reads) dosya okundu", running: running))
+        }
+        if !others.isEmpty {
+            lines.append(ToolSummary(icon: "wrench.and.screwdriver", text: others.joined(separator: ", "), running: running))
+        }
+        return lines
     }
 
     var body: some View {
@@ -122,6 +175,21 @@ struct AssistantMessageRow: View {
                         Text(error)
                             .font(.footnote)
                             .foregroundStyle(.red)
+                    }
+                    ForEach(Array(toolSummaryLines.enumerated()), id: \.offset) { index, line in
+                        HStack(spacing: 6) {
+                            if line.running && index == 0 {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            } else {
+                                Image(systemName: line.icon)
+                                    .font(.caption2)
+                            }
+                            Text(line.text)
+                                .font(.caption2)
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(AppTheme.textWeak)
                     }
                 }
                 .padding(12)
