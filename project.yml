@@ -1,0 +1,40 @@
+name: OpenCodeMobile
+options:
+  bundleIdPrefix: io.github.ptmy53
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+targets:
+  OpenCodeMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: OpenCodeMobile/Sources
+    resources:
+      - path: OpenCodeMobile/Resources/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.ptmy53.opencode
+        PRODUCT_NAME: OpenCodeMobile
+        INFOPLIST_FILE: OpenCodeMobile/Resources/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_BITCODE: NO
+schemes:
+  OpenCodeMobile:
+    build:
+      targets:
+        OpenCodeMobile: all
+    run:
+      config: Debug
+    archive:
+      config: Release
