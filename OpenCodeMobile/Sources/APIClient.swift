@@ -101,6 +101,21 @@ struct APIClient {
         }
     }
 
+    func commands() async throws -> [CommandInfo] {
+        let box: DataBox<[CommandInfo]> = try await request("/api/command")
+        return box.data
+    }
+
+    func agents() async throws -> [AgentInfo] {
+        let box: DataBox<[AgentInfo]> = try await request("/api/agent")
+        return box.data.filter { $0.hidden != true }
+    }
+
+    func switchAgent(sessionID: String, agent: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["agent": agent])
+        _ = try await raw("/api/session/\(sessionID)/agent", method: "POST", body: body)
+    }
+
     struct PairingSession: Decodable {
         var token: String
     }
@@ -176,6 +191,21 @@ struct ModelInfo: Decodable, Identifiable {
         case catalogID = "id"
         case modelID, providerID, name, enabled, status, variants
     }
+}
+
+struct AgentInfo: Decodable, Identifiable {
+    var name: String
+    var mode: String?
+    var hidden: Bool?
+
+    var id: String { name }
+}
+
+struct CommandInfo: Decodable, Identifiable {
+    var name: String
+    var description: String?
+
+    var id: String { name }
 }
 
 enum ServerID {

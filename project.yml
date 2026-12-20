@@ -21,6 +21,12 @@ targets:
       - path: OpenCodeMobile/Sources
       - path: OpenCodeMobile/Resources/Assets.xcassets
         buildPhase: resources
+      - path: OpenCodeMobile/Resources/en.lproj
+        buildPhase: resources
+      - path: OpenCodeMobile/Resources/de.lproj
+        buildPhase: resources
+      - path: OpenCodeMobile/Resources/zh-Hans.lproj
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.ptmy53.opencode

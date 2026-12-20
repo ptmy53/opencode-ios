@@ -20,6 +20,7 @@ struct SessionSummary: Decodable, Identifiable, Hashable {
     var time: TimeInfo
     var parentID: String?
     var model: ModelRef?
+    var agent: String?
 
     struct ModelRef: Decodable, Hashable {
         var id: String
@@ -82,4 +83,46 @@ struct Message: Decodable, Identifiable, Hashable {
     var command: String?
     var name: String?
     var outcome: String?
+    var tokens: Tokens?
+    var files: [FileAttachment]?
+
+    struct FileAttachment: Decodable, Hashable {
+        struct Source: Decodable, Hashable {
+            var type: String
+            var uri: String?
+        }
+
+        var data: String?
+        var uri: String?
+        var mime: String?
+        var name: String?
+        var source: Source?
+
+        /// Satır içi görselin baytları: base64 gövde veya data: URI.
+        var imageData: Data? {
+            if let data, let decoded = Data(base64Encoded: data) {
+                return decoded
+            }
+            if let reference = source?.uri ?? uri {
+                if reference.hasPrefix("data:"),
+                   let comma = reference.firstIndex(of: ","),
+                   let decoded = Data(base64Encoded: String(reference[reference.index(after: comma)...])) {
+                    return decoded
+                }
+            }
+            return nil
+        }
+    }
+
+    struct Tokens: Decodable, Hashable {
+        struct Cache: Decodable, Hashable {
+            var read: Double
+            var write: Double
+        }
+
+        var input: Double
+        var output: Double
+        var reasoning: Double
+        var cache: Cache
+    }
 }

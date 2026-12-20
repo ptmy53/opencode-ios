@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import AudioToolbox
 import PhotosUI
 import UniformTypeIdentifiers
 
@@ -43,6 +45,7 @@ struct ChatView: View {
     let session: SessionSummary
 
     @EnvironmentObject private var serverStore: ServerStore
+    @StateObject private var speech = SpeechInput()
 
     @State private var messages: [Message] = []
     @State private var draft = ""
@@ -54,9 +57,15 @@ struct ChatView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotos = false
     @State private var showFileImporter = false
+    @State private var isLoadingAttachments = false
+    @State private var attachmentProgress = 0.0
+    @State private var speechBase = ""
 
     @State private var models: [ModelInfo] = []
     @State private var selectedModel: ModelInfo?
+    @State private var agents: [AgentInfo] = []
+    @State private var selectedAgent: AgentInfo?
+    @State private var commands: [CommandInfo] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -98,6 +107,7 @@ struct ChatView: View {
                 }
                 .background(AppTheme.canvas)
                 .scrollDismissesKeyboard(.interactively)
+                .simultaneousGesture(TapGesture().onEnded { hideKeyboard() })
                 .onChange(of: messages, perform: { _ in scrollToBottom(proxy) })
                 .onChange(of: isActive, perform: { _ in scrollToBottom(proxy) })
             }
@@ -106,12 +116,32 @@ struct ChatView: View {
         .background(AppTheme.canvas)
         .navigationTitle(session.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(AppTheme.canvas, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if let tokenText {
+                    Text(tokenText)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(AppTheme.textWeak)
+                }
+            }
+        }
         .task {
-            await loadModels()
+            await loadCatalog()
             await poll()
         }
         .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 4, matching: .images)
         .onChange(of: photoItems, perform: loadPhotos)
+        .onChange(of: speech.transcript, perform: { value in
+            draft = speechBase + value
+        })
+        .onChange(of: speech.errorMessage, perform: { value in
+            if let value {
+                errorMessage = value
+                speech.errorMessage = nil
+            }
+        })
         .fileImporter(
             isPresented: $showFileImporter,
             allowedContentTypes: [.item],
@@ -127,39 +157,17 @@ struct ChatView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            modelBar
-
-            if !attachments.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(attachments) { attachment in
-                            HStack(spacing: 6) {
-                                Image(systemName: attachment.mime.hasPrefix("image/") ? "photo" : "doc")
-                                    .font(.caption2)
-                                Text(attachment.name)
-                                    .font(.caption2)
-                                    .lineLimit(1)
-                                Button {
-                                    attachments.removeAll { $0.id == attachment.id }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.caption2)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .foregroundStyle(AppTheme.text)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(AppTheme.canvasWeak, in: Capsule())
-                            .overlay(Capsule().strokeBorder(AppTheme.border.opacity(0.4)))
-                        }
-                    }
-                }
+            if isLoadingAttachments {
+                ProgressView(value: attachmentProgress)
+                    .tint(AppTheme.accent)
             }
+
+            catalogBar
 
             HStack(alignment: .bottom, spacing: 8) {
                 paperclip
                 inputField
+                micButton
                 sendButton
             }
         }
@@ -174,50 +182,109 @@ struct ChatView: View {
         }
     }
 
-    private var modelBar: some View {
-        HStack {
-            Menu {
-                if models.isEmpty {
-                    Text("Model bulunamadı")
-                } else {
-                    ForEach(modelGroups) { group in
-                        Section(group.provider) {
-                            ForEach(group.models) { model in
-                                Button {
-                                    select(model)
-                                } label: {
-                                    if model.id == selectedModel?.id {
-                                        Label(model.name, systemImage: "checkmark")
-                                    } else {
-                                        Text(model.name)
-                                    }
+    private var catalogBar: some View {
+        HStack(spacing: 8) {
+            modelMenu
+            if !agents.isEmpty {
+                agentMenu
+            }
+            Spacer(minLength: 0)
+            plusMenu
+        }
+    }
+
+    private var modelMenu: some View {
+        Menu {
+            if models.isEmpty {
+                Text("Model bulunamadı")
+            } else {
+                ForEach(modelGroups) { group in
+                    Section(group.provider) {
+                        ForEach(group.models) { model in
+                            Button {
+                                select(model)
+                            } label: {
+                                if model.id == selectedModel?.id {
+                                    Label(model.name, systemImage: "checkmark")
+                                } else {
+                                    Text(model.name)
                                 }
                             }
                         }
                     }
                 }
-                Divider()
-                Button {
-                    Task { await loadModels() }
-                } label: {
-                    Label("Modelleri yenile", systemImage: "arrow.clockwise")
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "cpu")
-                    Text(selectedModel?.name ?? "Model")
-                        .lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9))
-                }
-                .font(.caption)
-                .foregroundStyle(AppTheme.textWeak)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(AppTheme.canvasWeak, in: Capsule())
             }
-            Spacer(minLength: 0)
+            Divider()
+            Button {
+                Task { await loadCatalog() }
+            } label: {
+                Label("Modelleri yenile", systemImage: "arrow.clockwise")
+            }
+        } label: {
+            chip(icon: "cpu", title: selectedModel?.name ?? "Model", showsChevron: true)
         }
+    }
+
+    private var agentMenu: some View {
+        Menu {
+            ForEach(agents) { agent in
+                Button {
+                    selectAgent(agent)
+                } label: {
+                    if agent.id == selectedAgent?.id {
+                        Label(agent.name, systemImage: "checkmark")
+                    } else {
+                        Text(agent.name)
+                    }
+                }
+            }
+        } label: {
+            chip(icon: "person.crop.square", title: selectedAgent?.name ?? "Ajan", showsChevron: true)
+        }
+    }
+
+    private var plusMenu: some View {
+        Menu {
+            Section("Komutlar") {
+                if commands.isEmpty {
+                    Text("Komut yok")
+                } else {
+                    ForEach(commands) { command in
+                        Button("/" + command.name) {
+                            insert("/" + command.name + " ")
+                        }
+                    }
+                }
+            }
+            Button {
+                insert("! ")
+            } label: {
+                Label("Kabuk komutu", systemImage: "terminal")
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.textWeak)
+                .frame(width: 28, height: 28)
+                .background(AppTheme.canvasWeak, in: Circle())
+        }
+    }
+
+    private func chip(icon: String, title: String, showsChevron: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+            Text(title)
+                .lineLimit(1)
+            if showsChevron {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9))
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(AppTheme.textWeak)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(AppTheme.canvasWeak, in: Capsule())
     }
 
     private var paperclip: some View {
@@ -232,10 +299,53 @@ struct ChatView: View {
             } label: {
                 Label("Dosya", systemImage: "doc")
             }
+            if !attachments.isEmpty {
+                Divider()
+                Section("Ekler") {
+                    ForEach(attachments) { attachment in
+                        Button(role: .destructive) {
+                            attachments.removeAll { $0.id == attachment.id }
+                        } label: {
+                            Label(attachment.name, systemImage: "xmark.circle")
+                        }
+                    }
+                    Button(role: .destructive) {
+                        attachments.removeAll()
+                    } label: {
+                        Label("Tümünü temizle", systemImage: "trash")
+                    }
+                }
+            }
         } label: {
-            Image(systemName: "paperclip")
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "paperclip")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(AppTheme.textWeak)
+                    .frame(width: 30, height: 38)
+                if !attachments.isEmpty {
+                    Text("\(attachments.count)")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(AppTheme.canvas)
+                        .padding(3)
+                        .background(AppTheme.accent, in: Circle())
+                        .offset(x: 4, y: 2)
+                }
+            }
+        }
+    }
+
+    private var micButton: some View {
+        Button {
+            if speech.isRecording {
+                speech.stop()
+            } else {
+                speechBase = draft.isEmpty ? "" : draft + " "
+                speech.toggle()
+            }
+        } label: {
+            Image(systemName: speech.isRecording ? "mic.fill" : "mic")
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(AppTheme.textWeak)
+                .foregroundStyle(speech.isRecording ? Color.red : AppTheme.textWeak)
                 .frame(width: 30, height: 38)
         }
     }
@@ -287,6 +397,11 @@ struct ChatView: View {
             .sorted { $0.provider < $1.provider }
     }
 
+    private var tokenText: String? {
+        guard let tokens = messages.last(where: { $0.type == "assistant" })?.tokens else { return nil }
+        return Self.formatTokens(tokens.input + tokens.output)
+    }
+
     private var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
     }
@@ -298,10 +413,19 @@ struct ChatView: View {
         )
     }
 
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
         withAnimation(.easeOut(duration: 0.2)) {
             proxy.scrollTo("bottom", anchor: .bottom)
         }
+    }
+
+    private func playNotification() {
+        AudioServicesPlaySystemSound(1007)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
     @MainActor
@@ -319,6 +443,9 @@ struct ChatView: View {
             let fetched = try await client.messages(sessionID: session.id)
             let ordered = Array(fetched.reversed())
             if ordered != messages {
+                if !messages.isEmpty, ordered.count > messages.count, ordered.last?.type == "assistant" {
+                    playNotification()
+                }
                 messages = ordered
             }
         } catch {
@@ -338,18 +465,34 @@ struct ChatView: View {
     }
 
     @MainActor
-    private func loadModels() async {
+    private func loadCatalog() async {
         guard let client = serverStore.client else { return }
-        guard let fetched = try? await client.models() else { return }
-        models = fetched.filter { $0.enabled }
-        if selectedModel == nil, let ref = session.model {
-            selectedModel = models.first { $0.modelID == ref.id && $0.providerID == ref.providerID }
+
+        if let fetched = try? await client.models() {
+            models = fetched.filter { $0.enabled }
+            if selectedModel == nil, let ref = session.model {
+                selectedModel = models.first { $0.modelID == ref.id && $0.providerID == ref.providerID }
+            }
+            if let selectedModel, let updated = models.first(where: { $0.id == selectedModel.id }) {
+                self.selectedModel = updated
+            }
+            if selectedModel == nil {
+                selectedModel = models.first
+            }
         }
-        if let selectedModel, let updated = models.first(where: { $0.id == selectedModel.id }) {
-            self.selectedModel = updated
+
+        if let fetchedAgents = try? await client.agents() {
+            agents = fetchedAgents.filter { $0.mode != "subagent" }
+            if selectedAgent == nil, let name = session.agent {
+                selectedAgent = agents.first { $0.name == name }
+            }
+            if selectedAgent == nil {
+                selectedAgent = agents.first
+            }
         }
-        if selectedModel == nil {
-            selectedModel = models.first
+
+        if let fetchedCommands = try? await client.commands() {
+            commands = fetchedCommands
         }
     }
 
@@ -367,6 +510,26 @@ struct ChatView: View {
             } catch {
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    private func selectAgent(_ agent: AgentInfo) {
+        guard let client = serverStore.client else { return }
+        selectedAgent = agent
+        Task {
+            do {
+                try await client.switchAgent(sessionID: session.id, agent: agent.name)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func insert(_ text: String) {
+        if draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") {
+            draft += text
+        } else {
+            draft += " " + text
         }
     }
 
@@ -416,18 +579,26 @@ struct ChatView: View {
 
     private func loadPhotos(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty else { return }
+        isLoadingAttachments = true
+        attachmentProgress = 0
         Task {
+            let total = Double(items.count)
+            var done = 0.0
             for item in items {
-                guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-                let mime = Self.detectMime(data, fallback: "image/jpeg")
-                attachments.append(
-                    PendingAttachment(
-                        name: "foto-\(attachments.count + 1).\(Self.fileExtension(for: mime))",
-                        mime: mime,
-                        data: data
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    let mime = Self.detectMime(data, fallback: "image/jpeg")
+                    attachments.append(
+                        PendingAttachment(
+                            name: "foto-\(attachments.count + 1).\(Self.fileExtension(for: mime))",
+                            mime: mime,
+                            data: data
+                        )
                     )
-                )
+                }
+                done += 1
+                attachmentProgress = done / total
             }
+            isLoadingAttachments = false
             photoItems = []
         }
     }
@@ -441,6 +612,16 @@ struct ChatView: View {
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
             attachments.append(PendingAttachment(name: url.lastPathComponent, mime: mime, data: data))
         }
+    }
+
+    static func formatTokens(_ value: Double) -> String {
+        if value >= 1_000_000 {
+            return String(format: "%.1fM token", value / 1_000_000)
+        }
+        if value >= 1000 {
+            return String(format: "%.1fk token", value / 1000)
+        }
+        return String(format: "%.0f token", value)
     }
 
     static func detectMime(_ data: Data, fallback: String) -> String {

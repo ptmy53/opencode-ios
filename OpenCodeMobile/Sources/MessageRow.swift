@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct OpenCodeMark: View {
     var size: CGFloat = 14
@@ -23,14 +24,42 @@ struct UserMessageRow: View {
     var body: some View {
         HStack {
             Spacer(minLength: 48)
-            Text(message.text ?? "")
-                .foregroundStyle(AppTheme.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(
-                    AppTheme.userBubble,
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
+            VStack(alignment: .trailing, spacing: 6) {
+                if let files = message.files, !files.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(Array(files.prefix(4).enumerated()), id: \.offset) { _, file in
+                            if file.mime?.hasPrefix("image/") == true,
+                               let data = file.imageData,
+                               let uiImage = UIImage(data: data) {
+                                Image(uiImage: uiImage)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            } else {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "doc")
+                                    Text(file.name ?? "Dosya")
+                                        .lineLimit(1)
+                                }
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.text)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(AppTheme.canvasWeak, in: Capsule())
+                            }
+                        }
+                    }
+                }
+                Text(message.text ?? "")
+                    .foregroundStyle(AppTheme.text)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(
+                        AppTheme.userBubble,
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
+            }
         }
     }
 }

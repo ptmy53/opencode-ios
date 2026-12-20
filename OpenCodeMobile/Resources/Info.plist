@@ -45,6 +45,10 @@
 	<string>Bilgisayarınızda çalışan OpenCode sunucusuna bağlanmak için yerel ağa erişim gerekir.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Sunucu eşleştirme QR kodunu taramak için kamera kullanılır.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Konuşarak mesaj yazmak için mikrofon kullanılır.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Konuşmanızı metne çevirmek için konuşma tanıma kullanılır.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
