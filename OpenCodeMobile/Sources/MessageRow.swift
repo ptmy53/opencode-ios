@@ -69,52 +69,74 @@ struct UserMessageRow: View {
 struct AssistantMessageRow: View {
     let group: AssistantGroup
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            OpenCodeMark(size: 14)
-                .padding(.top, 13)
-
-            VStack(alignment: .leading, spacing: 8) {
-                if group.notified {
-                    Label("Yeni mesaj", systemImage: "bell.badge")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(AppTheme.accent)
+    private var hasVisibleContent: Bool {
+        if group.error != nil { return true }
+        return group.parts.contains { part in
+            if part.type == "text" {
+                return !(part.text ?? "").isEmpty
+            }
+            if part.imageURI != nil {
+                return true
+            }
+            if part.type == "tool" {
+                return (part.state?.content ?? []).contains { content in
+                    content.type == "file"
+                        && (content.mime ?? "").hasPrefix("image/")
+                        && content.uri != nil
                 }
-                ForEach(Array(group.parts.enumerated()), id: \.offset) { _, part in
-                    if part.type == "text", let text = part.text, !text.isEmpty {
-                        MarkdownText(text: text)
-                    } else if let uri = part.imageURI {
-                        MessageImageView(uri: uri)
+            }
+            return false
+        }
+    }
+
+    var body: some View {
+        if hasVisibleContent {
+            HStack(alignment: .top, spacing: 8) {
+                OpenCodeMark(size: 14)
+                    .padding(.top, 13)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    if group.notified {
+                        Label("Yeni mesaj", systemImage: "bell.badge")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(AppTheme.accent)
                     }
-                    if part.type == "tool" {
-                        ForEach(Array((part.state?.content ?? []).enumerated()), id: \.offset) { _, content in
-                            if content.type == "file",
-                               let mime = content.mime,
-                               mime.hasPrefix("image/"),
-                               let uri = content.uri {
-                                MessageImageView(uri: uri)
+                    ForEach(Array(group.parts.enumerated()), id: \.offset) { _, part in
+                        if part.type == "text", let text = part.text, !text.isEmpty {
+                            MarkdownText(text: text)
+                        } else if let uri = part.imageURI {
+                            MessageImageView(uri: uri)
+                        }
+                        if part.type == "tool" {
+                            ForEach(Array((part.state?.content ?? []).enumerated()), id: \.offset) { _, content in
+                                if content.type == "file",
+                                   let mime = content.mime,
+                                   mime.hasPrefix("image/"),
+                                   let uri = content.uri {
+                                    MessageImageView(uri: uri)
+                                }
                             }
                         }
                     }
+                    if let error = group.error {
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
                 }
-                if let error = group.error {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    AppTheme.accent.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(AppTheme.accent.opacity(0.30))
+                )
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                AppTheme.accent.opacity(0.10),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(AppTheme.accent.opacity(0.30))
-            )
+            .padding(.trailing, 20)
         }
-        .padding(.trailing, 20)
     }
 }
 
