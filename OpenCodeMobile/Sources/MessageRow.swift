@@ -149,11 +149,6 @@ struct AssistantMessageRow: View {
                     .padding(.top, 13)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    if group.notified {
-                        Label("Yeni mesaj", systemImage: "bell.badge")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(AppTheme.accent)
-                    }
                     ForEach(Array(group.parts.enumerated()), id: \.offset) { _, part in
                         if part.type == "text", let text = part.text, !text.isEmpty {
                             MarkdownText(text: text)
@@ -320,8 +315,11 @@ struct MarkdownText: View {
         }
     }
 
-    static func attributed(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(
+    static func normalized(_ text: String) -> String {
+        text.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
+    }
+
+    static func attributed(_ text: String) -> AttributedString {        let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace
         )
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
@@ -329,7 +327,7 @@ struct MarkdownText: View {
 
     static func segments(of text: String) -> [Segment] {
         var result: [Segment] = []
-        var remaining = Substring(text)
+        var remaining = Substring(normalized(text))
         while let fence = remaining.range(of: "```") {
             let before = String(remaining[..<fence.lowerBound])
             if !before.isEmpty { result.append(.text(before)) }

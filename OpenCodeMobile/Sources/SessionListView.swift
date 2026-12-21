@@ -10,6 +10,8 @@ struct SessionListView: View {
     @State private var isCreating = false
     @State private var errorMessage: String?
     @State private var showSettings = false
+    @State private var activeIDs: Set<String> = []
+    @AppStorage("notificationSound") private var soundEnabled = true
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -64,7 +66,10 @@ struct SessionListView: View {
                 ChatView(session: session)
             }
             .refreshable { await loadSessions() }
-            .task { await loadSessions() }
+            .task {
+                await loadSessions()
+                await pollUpdates()
+            }
             .sheet(isPresented: $showSettings) {
                 SettingsSheet()
                     .environmentObject(serverStore)
@@ -126,6 +131,11 @@ struct SessionListView: View {
                                     .foregroundStyle(AppTheme.textWeak)
                             }
                         }
+                        if activeIDs.contains(session.id) {
+                            Spacer()
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
                     }
                     .padding(.vertical, 3)
                 }
@@ -166,8 +176,50 @@ struct SessionListView: View {
         do {
             let fetched = try await client.sessions()
             sessions = fetched.filter { !$0.isArchived }
+            BackgroundState.storeSessionStamps(sessions)
+            if let active = try? await client.activeSessions() {
+                activeIDs = active
+            }
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Oturum listesi açıkken başka sohbetlerdeki yeni mesajları bildirir ve
+    /// çalışan sohbetlerin karşısında çark gösterir.
+    @MainActor
+    private func pollUpdates() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, let client = serverStore.client else { continue }
+            BackgroundState.storeServer(serverStore.selectedServer)
+
+            if let active = try? await client.activeSessions() {
+                if active != activeIDs {
+                    activeIDs = active
+                }
+            }
+
+            guard let fetched = try? await client.sessions() else { continue }
+            let fresh = fetched.filter { !$0.isArchived }
+            let openID = UserDefaults.standard.string(forKey: "activeSessionID") ?? ""
+            var previous: [String: Double] = [:]
+            for session in sessions {
+                if let updated = session.time.updated {
+                    previous[session.id] = updated
+                }
+            }
+            for session in fresh where session.id != openID {
+                guard let updated = session.time.updated,
+                      let old = previous[session.id],
+                      updated > old + 1 else { continue }
+                AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: false)
+                if soundEnabled {
+                    NotificationSound.shared.play()
+                }
+            }
+            sessions = fresh
+            BackgroundState.storeSessionStamps(fresh)
         }
     }
 

@@ -3,6 +3,14 @@ import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
 
+struct RowOffsetKey: PreferenceKey {
+    static var defaultValue: [String: CGFloat] = [:]
+
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
+}
+
 struct AssistantGroup: Identifiable {
     let id: String
     var parts: [Message.ContentPart]
@@ -52,7 +60,6 @@ struct ChatView: View {
 
     @EnvironmentObject private var serverStore: ServerStore
     @StateObject private var speech = SpeechInput()
-    @AppStorage("notificationSound") private var soundEnabled = true
 
     @State private var messages: [Message] = []
     @State private var draft = ""
@@ -76,14 +83,16 @@ struct ChatView: View {
     @State private var pendingEcho: PendingEcho?
     @State private var showFileBrowser = false
     @State private var showCamera = false
-    @State private var notifiedIDs: Set<String> = []
     @State private var jobs: [JobInfo] = []
+    @State private var topVisibleID: String?
+    @State private var isAtBottom = true
+    @State private var restoredScroll = false
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 18) {
+                    LazyVStack(alignment: .leading, spacing: 14) {
                         if messages.isEmpty {
                             Text("Mesaj yok. Aşağıdan bir şey yazın.")
                                 .font(.footnote)
@@ -91,15 +100,26 @@ struct ChatView: View {
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.top, 40)
                         }
-                        ForEach(Self.rows(from: messages, notified: notifiedIDs)) { row in
-                            switch row {
-                            case .user(let message):
-                                UserMessageRow(message: message)
-                            case .assistant(let group):
-                                AssistantMessageRow(group: group)
-                            case .notice(_, let icon, let text):
-                                NoticeRow(icon: icon, text: text)
+                        ForEach(Self.rows(from: messages)) { row in
+                            Group {
+                                switch row {
+                                case .user(let message):
+                                    UserMessageRow(message: message)
+                                case .assistant(let group):
+                                    AssistantMessageRow(group: group)
+                                case .notice(_, let icon, let text):
+                                    NoticeRow(icon: icon, text: text)
+                                }
                             }
+                            .id(row.id)
+                            .background(
+                                GeometryReader { geo in
+                                    Color.clear.preference(
+                                        key: RowOffsetKey.self,
+                                        value: [row.id: geo.frame(in: .named("chatScroll")).minY]
+                                    )
+                                }
+                            )
                         }
                         if let pendingEcho {
                             pendingEchoRow(pendingEcho)
@@ -122,11 +142,28 @@ struct ChatView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 14)
                 }
+                .coordinateSpace(name: "chatScroll")
                 .background(AppTheme.canvas)
                 .scrollDismissesKeyboard(.interactively)
                 .simultaneousGesture(TapGesture().onEnded { hideKeyboard() })
-                .onChange(of: messages, perform: { _ in scrollToBottom(proxy) })
-                .onChange(of: isActive, perform: { _ in scrollToBottom(proxy) })
+                .onPreferenceChange(RowOffsetKey.self, perform: handleOffsets)
+                .onChange(of: messages, perform: { _ in handleMessagesChanged(proxy) })
+                .overlay(alignment: .bottomTrailing) {
+                    if !isAtBottom {
+                        Button {
+                            isAtBottom = true
+                            scrollToBottom(proxy)
+                        } label: {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AppTheme.text)
+                                .frame(width: 36, height: 36)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .padding(.trailing, 16)
+                        .padding(.bottom, 8)
+                    }
+                }
             }
             if !jobs.isEmpty {
                 jobsStrip
@@ -172,6 +209,16 @@ struct ChatView: View {
             Button("Tamam") {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .onAppear {
+            UserDefaults.standard.set(session.id, forKey: "activeSessionID")
+        }
+        .onDisappear {
+            if let topVisibleID {
+                UserDefaults.standard.set(topVisibleID, forKey: scrollKey)
+            }
+            speech.stop()
+            UserDefaults.standard.set("", forKey: "activeSessionID")
         }
         .sheet(isPresented: $showFileBrowser) {
             FileBrowserView()
@@ -234,6 +281,7 @@ struct ChatView: View {
         .padding(.top, 6)
         .padding(.bottom, 8)
         .background(AppTheme.canvas)
+        .fixedSize(horizontal: false, vertical: true)
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(AppTheme.border.opacity(0.35))
@@ -434,6 +482,7 @@ struct ChatView: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(AppTheme.border.opacity(0.4))
             )
+            .frame(maxHeight: 140)
     }
 
     @ViewBuilder
@@ -543,19 +592,31 @@ struct ChatView: View {
         }
     }
 
-    private func playNotification(for message: Message) {
-        guard soundEnabled else { return }
-        let text = message.content?
-            .compactMap(\.text)
-            .joined(separator: "\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let body = text.isEmpty ? "Yeni yanıt geldi." : String(text.prefix(180))
+    private var scrollKey: String { "scroll.\(session.id)" }
 
-        if UIApplication.shared.applicationState == .active {
-            AppNotifications.show(title: session.displayTitle, body: body, sound: false)
-            NotificationSound.shared.play()
-        } else {
-            AppNotifications.show(title: session.displayTitle, body: body, sound: true)
+    private func handleOffsets(_ offsets: [String: CGFloat]) {
+        let visible = offsets.filter { $0.value >= 0 && $0.value < 700 }
+        if let top = visible.min(by: { $0.value < $1.value }) {
+            topVisibleID = top.key
+        }
+        if let last = Self.rows(from: messages).last?.id, let y = offsets[last] {
+            isAtBottom = y < 700
+        }
+    }
+
+    private func handleMessagesChanged(_ proxy: ScrollViewProxy) {
+        if !restoredScroll {
+            restoredScroll = true
+            if let saved = UserDefaults.standard.string(forKey: scrollKey),
+               Self.rows(from: messages).contains(where: { $0.id == saved }) {
+                proxy.scrollTo(saved, anchor: .top)
+            } else {
+                proxy.scrollTo("bottom", anchor: .bottom)
+            }
+            return
+        }
+        if isAtBottom {
+            scrollToBottom(proxy)
         }
     }
 
@@ -574,15 +635,6 @@ struct ChatView: View {
             let fetched = try await client.messages(sessionID: session.id)
             let ordered = Array(fetched.reversed())
             if ordered != messages {
-                // Yeni asistan mesajı, son kayıt "idle" olsa bile yakalanır.
-                let previousIDs = Set(messages.map(\.id))
-                if !messages.isEmpty {
-                    let fresh = ordered.first { !previousIDs.contains($0.id) && $0.type == "assistant" }
-                    if let fresh {
-                        notifiedIDs.insert(fresh.id)
-                        playNotification(for: fresh)
-                    }
-                }
                 messages = ordered
             }
             if let echo = pendingEcho {

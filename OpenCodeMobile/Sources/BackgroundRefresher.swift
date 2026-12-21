@@ -7,6 +7,24 @@ enum BackgroundState {
     static let sessionIDKey = "bg.sessionID"
     static let sessionTitleKey = "bg.sessionTitle"
     static let lastMessageIDKey = "bg.lastMessageID"
+    static let sessionStampsKey = "bg.sessionStamps"
+
+    static func storeServer(_ server: SavedServer?) {
+        guard let server, let url = server.url else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(url.absoluteString, forKey: serverURLKey)
+        defaults.set(server.password, forKey: passwordKey)
+    }
+
+    static func storeSessionStamps(_ sessions: [SessionSummary]) {
+        var stamps: [String: Double] = [:]
+        for session in sessions {
+            if let updated = session.time.updated {
+                stamps[session.id] = updated
+            }
+        }
+        UserDefaults.standard.set(stamps, forKey: sessionStampsKey)
+    }
 
     static func update(server: SavedServer?, session: SessionSummary?, lastMessageID: String?) {
         let defaults = UserDefaults.standard
@@ -55,31 +73,27 @@ enum BackgroundRefresher {
     private static func checkForNewMessages() async {
         let defaults = UserDefaults.standard
         guard let raw = defaults.string(forKey: BackgroundState.serverURLKey),
-              let url = URL(string: raw),
-              let sessionID = defaults.string(forKey: BackgroundState.sessionIDKey) else {
+              let url = URL(string: raw) else {
             return
         }
         let client = APIClient(
             baseURL: url,
             password: defaults.string(forKey: BackgroundState.passwordKey) ?? ""
         )
-        guard let fetched = try? await client.messages(sessionID: sessionID, limit: 20) else { return }
-        let ordered = Array(fetched.reversed())
-        guard let newest = ordered.last, newest.type == "assistant" else { return }
-        let lastSeen = defaults.string(forKey: BackgroundState.lastMessageIDKey)
-        guard newest.id != lastSeen else { return }
-        defaults.set(newest.id, forKey: BackgroundState.lastMessageIDKey)
+        guard let fetched = try? await client.sessions() else { return }
 
-        let text = newest.content?
-            .compactMap(\.text)
-            .joined(separator: "\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !text.isEmpty else { return }
+        let known = defaults.dictionary(forKey: BackgroundState.sessionStampsKey) as? [String: Double] ?? [:]
+        var updated = known
+        var notified = 0
 
-        AppNotifications.show(
-            title: defaults.string(forKey: BackgroundState.sessionTitleKey) ?? "OpenCode",
-            body: String(text.prefix(180)),
-            sound: true
-        )
+        for session in fetched where !session.isArchived {
+            guard let stamp = session.time.updated else { continue }
+            if let old = known[session.id], stamp > old + 1, notified < 3 {
+                AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: true)
+                notified += 1
+            }
+            updated[session.id] = stamp
+        }
+        defaults.set(updated, forKey: BackgroundState.sessionStampsKey)
     }
 }

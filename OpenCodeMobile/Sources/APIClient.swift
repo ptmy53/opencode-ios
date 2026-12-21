@@ -146,6 +146,11 @@ struct APIClient {
         }
     }
 
+    func activeSessions() async throws -> Set<String> {
+        let box: ActiveBox = try await request("/api/session/active")
+        return Set(box.data.keys)
+    }
+
     func commands() async throws -> [CommandInfo] {
         let box: DataBox<[CommandInfo]> = try await request("/api/command")
         return box.data
