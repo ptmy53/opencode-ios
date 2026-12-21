@@ -11,6 +11,7 @@ struct SessionListView: View {
     @State private var errorMessage: String?
     @State private var showSettings = false
     @State private var activeIDs: Set<String> = []
+    @State private var lastNotified: [String: Date] = [:]
     @AppStorage("notificationSound") private var soundEnabled = true
 
     var body: some View {
@@ -213,9 +214,14 @@ struct SessionListView: View {
                 guard let updated = session.time.updated,
                       let old = previous[session.id],
                       updated > old + 1 else { continue }
-                AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: false)
-                if soundEnabled {
-                    NotificationSound.shared.play()
+                guard await BackgroundState.hasNewAssistantMessage(client, sessionID: session.id) else { continue }
+                let now = Date()
+                if now.timeIntervalSince(lastNotified[session.id] ?? .distantPast) > 20 {
+                    lastNotified[session.id] = now
+                    AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: false)
+                    if soundEnabled {
+                        NotificationSound.shared.play()
+                    }
                 }
             }
             sessions = fresh

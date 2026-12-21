@@ -26,6 +26,20 @@ enum BackgroundState {
         UserDefaults.standard.set(stamps, forKey: sessionStampsKey)
     }
 
+    /// Son mesaj kimliği değiştiyse VE yeni mesaj bir asistana aitse true.
+    /// Durum değişiklikleri (düşünüyor, kabuk çalışıyor vb.) yeni mesaj üretmez.
+    static func hasNewAssistantMessage(_ client: APIClient, sessionID: String) async -> Bool {
+        guard let fetched = try? await client.messages(sessionID: sessionID, limit: 5),
+              let newest = fetched.first else {
+            return false
+        }
+        let key = "lastMessage." + sessionID
+        let stored = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.set(newest.id, forKey: key)
+        guard let stored else { return false }
+        return newest.id != stored && newest.type == "assistant"
+    }
+
     static func update(server: SavedServer?, session: SessionSummary?, lastMessageID: String?) {
         let defaults = UserDefaults.standard
         if let server, let url = server.url {
@@ -38,6 +52,9 @@ enum BackgroundState {
         }
         if let lastMessageID {
             defaults.set(lastMessageID, forKey: lastMessageIDKey)
+            if let session {
+                defaults.set(lastMessageID, forKey: "lastMessage." + session.id)
+            }
         }
     }
 }
@@ -88,9 +105,11 @@ enum BackgroundRefresher {
 
         for session in fetched where !session.isArchived {
             guard let stamp = session.time.updated else { continue }
-            if let old = known[session.id], stamp > old + 1, notified < 3 {
-                AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: true)
-                notified += 1
+            if let old = known[session.id], stamp > old + 1 {
+                if await BackgroundState.hasNewAssistantMessage(client, sessionID: session.id), notified < 3 {
+                    AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: true)
+                    notified += 1
+                }
             }
             updated[session.id] = stamp
         }
