@@ -29,22 +29,25 @@ struct SessionListView: View {
             }
             .background(AppTheme.canvas.ignoresSafeArea())
             .navigationTitle("OpenCode")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Oturum ara")
             .toolbarBackground(AppTheme.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
+                ToolbarItem(placement: .topBarLeading) {
                     serverMenu
                 }
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         showSettings = true
                     } label: {
                         Image(systemName: "gearshape")
                             .foregroundStyle(AppTheme.text)
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("Ayarlar")
                     Button {
                         createSession()
                     } label: {
@@ -56,6 +59,7 @@ struct SessionListView: View {
                         }
                     }
                     .disabled(isCreating)
+                    .accessibilityLabel("Yeni mesaj")
                 }
             }
             .navigationDestination(for: SessionSummary.self) { session in
@@ -94,14 +98,12 @@ struct SessionListView: View {
             Divider()
             Button("Sunucuları yönet…") { showSettings = true }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "server.rack")
-                Text(serverStore.selectedServer?.name ?? "Sunucu")
-                    .lineLimit(1)
-                    .font(.subheadline.weight(.medium))
-            }
-            .foregroundStyle(AppTheme.text)
+            Image(systemName: "server.rack")
+                .foregroundStyle(AppTheme.text)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel("Sunucu seç")
     }
 
     private var filteredSessions: [SessionSummary] {
@@ -129,9 +131,45 @@ struct SessionListView: View {
         String(session.displayTitle.prefix(1)).uppercased()
     }
 
+    /// Sunucu adı: uzun adresler (tünel adları) taşmasın diye kısaltılır ve
+    /// navigasyon çubuğundaki düğmelerin üstüne binmez.
+    private var serverBar: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "server.rack")
+                .font(.caption)
+                .foregroundStyle(AppTheme.textWeak)
+            Text(serverLabel)
+                .font(.caption)
+                .foregroundStyle(AppTheme.textWeak)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .padding(.bottom, 2)
+    }
+
+    private var serverLabel: String {
+        guard let server = serverStore.selectedServer else { return "Sunucu" }
+        let raw: String
+        if let url = server.url, let host = url.host, !host.isEmpty {
+            raw = host
+        } else {
+            raw = server.name
+        }
+        // Uzun tünel adreslerini kısalt: aaa.xxxx.opentunnel.net -> aaa…net
+        guard raw.count > 26 else { return raw }
+        let head = raw.prefix(12)
+        let tail = raw.suffix(10)
+        return "\(head)…\(tail)"
+    }
+
     private var sessionList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                serverBar
+
                 Text("Recents")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.text)
