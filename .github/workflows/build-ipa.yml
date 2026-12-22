@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # macOS arm64 (macos-15) runner'ları yoğun olduğunda iş kuyrukta iptal oluyor;
+    # Intel tabanlı macos-14 daha kolay bulunuyor. Bulunamazsa macos-15'e döneriz.
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
 
