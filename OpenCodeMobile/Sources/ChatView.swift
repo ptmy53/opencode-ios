@@ -87,6 +87,7 @@ struct ChatView: View {
     @State private var isAtBottom = true
     @State private var scrollTargetID: String?
     @State private var showModelSheet = false
+    @AppStorage("appearance") private var appearance = "dark"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -179,6 +180,8 @@ struct ChatView: View {
         .background(AppTheme.canvas.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(AppTheme.canvas, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(toolbarScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 SessionTitlePill(title: session.displayTitle, subtitle: sessionSubtitle)
@@ -269,6 +272,14 @@ struct ChatView: View {
         return url.host
     }
 
+    private var toolbarScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
     private func pendingEchoRow(_ echo: PendingEcho) -> some View {
         HStack {
             Spacer(minLength: 52)
@@ -343,14 +354,18 @@ struct ChatView: View {
     }
 
     private var inputField: some View {
-        TextField("Mesaj yazın…", text: $draft, axis: .vertical)
-            .lineLimit(1...6)
-            .textFieldStyle(.plain)
-            .foregroundStyle(AppTheme.text)
-            .font(.body)
-            .padding(.horizontal, 4)
-            .padding(.top, 2)
-            .frame(maxHeight: 140)
+        ZStack(alignment: .topLeading) {
+            if draft.isEmpty {
+                Text("Mesaj yazın…")
+                    .foregroundStyle(AppTheme.textTertiary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 10)
+                    .allowsHitTesting(false)
+            }
+            GrowingTextView(text: $draft, maxHeight: 140)
+                .padding(.horizontal, 4)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var attachmentChips: some View {

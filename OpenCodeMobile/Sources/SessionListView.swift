@@ -13,6 +13,7 @@ struct SessionListView: View {
     @State private var activeIDs: Set<String> = []
     @State private var lastNotified: [String: Date] = [:]
     @AppStorage("notificationSound") private var soundEnabled = true
+    @AppStorage("appearance") private var appearance = "dark"
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -32,6 +33,8 @@ struct SessionListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Oturum ara")
             .toolbarBackground(AppTheme.canvas, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(toolbarScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     serverMenu
@@ -107,6 +110,14 @@ struct SessionListView: View {
     private var filteredSessions: [SessionSummary] {
         guard !search.isEmpty else { return sessions }
         return sessions.filter { $0.displayTitle.localizedCaseInsensitiveContains(search) }
+    }
+
+    private var toolbarScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
     }
 
     private static let accents: [Color] = [

@@ -107,6 +107,8 @@ struct SettingsSheet: View {
             .navigationTitle("Ayarlar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(AppTheme.canvas, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(toolbarScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Bitti") { dismiss() }
@@ -125,6 +127,8 @@ struct SettingsSheet: View {
         default: return nil
         }
     }
+
+    private var toolbarScheme: ColorScheme? { colorScheme }
 
     static var versionText: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
