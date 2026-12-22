@@ -84,7 +84,7 @@ struct ChatView: View {
     @State private var showFileBrowser = false
     @State private var showCamera = false
     @State private var jobs: [JobInfo] = []
-    @State private var topVisibleID: String?
+    @State private var scrollTargetID: String?
     @State private var isAtBottom = true
     @State private var restoredScroll = false
 
@@ -148,6 +148,11 @@ struct ChatView: View {
                 .simultaneousGesture(TapGesture().onEnded { hideKeyboard() })
                 .onPreferenceChange(RowOffsetKey.self, perform: handleOffsets)
                 .onChange(of: messages, perform: { _ in handleMessagesChanged(proxy) })
+                .onAppear {
+                    // İlk açılışta ve içerik yüksekliği sonradan oturunca en alta in.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { restoreInitialScroll(proxy) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { restoreInitialScroll(proxy) }
+                }
                 .overlay(alignment: .bottomTrailing) {
                     if !isAtBottom {
                         Button {
@@ -214,9 +219,6 @@ struct ChatView: View {
             UserDefaults.standard.set(session.id, forKey: "activeSessionID")
         }
         .onDisappear {
-            if let topVisibleID {
-                UserDefaults.standard.set(topVisibleID, forKey: scrollKey)
-            }
             speech.stop()
             UserDefaults.standard.set("", forKey: "activeSessionID")
         }
@@ -592,26 +594,32 @@ struct ChatView: View {
         }
     }
 
-    private var scrollKey: String { "scroll.\(session.id)" }
-
     private func handleOffsets(_ offsets: [String: CGFloat]) {
-        let visible = offsets.filter { $0.value >= 0 && $0.value < 700 }
-        if let top = visible.min(by: { $0.value < $1.value }) {
-            topVisibleID = top.key
-        }
-        if let last = Self.rows(from: messages).last?.id, let y = offsets[last] {
-            isAtBottom = y < 700
+        guard let last = Self.rows(from: messages).last?.id, let y = offsets[last] else { return }
+        isAtBottom = y < 700
+    }
+
+    /// Ekran ilk açıldığında her zaman en son mesaja iner.
+    private func restoreInitialScroll(_ proxy: ScrollViewProxy) {
+        guard !restoredScroll || scrollTargetID != nil else { return }
+        if let target = scrollTargetID {
+            proxy.scrollTo(target, anchor: .bottom)
+        } else {
+            proxy.scrollTo("bottom", anchor: .bottom)
         }
     }
 
     private func handleMessagesChanged(_ proxy: ScrollViewProxy) {
         if !restoredScroll {
             restoredScroll = true
-            if let saved = UserDefaults.standard.string(forKey: scrollKey),
-               Self.rows(from: messages).contains(where: { $0.id == saved }) {
-                proxy.scrollTo(saved, anchor: .top)
-            } else {
+            scrollTargetID = Self.rows(from: messages).last?.id
+            // Liste ilk yüksekliklerini alsın diye bir sonraki döngüde kaydır.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 proxy.scrollTo("bottom", anchor: .bottom)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                    scrollTargetID = nil
+                }
             }
             return
         }
