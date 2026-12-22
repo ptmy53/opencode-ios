@@ -301,6 +301,10 @@ struct AssistantMessageRow: View {
                         AppTheme.assistantBubble,
                         in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                     )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(AppTheme.border.opacity(0.35), lineWidth: 0.5)
+                    )
                 }
                 ForEach(Array(group.parts.enumerated()), id: \.offset) { _, part in
                     if let uri = part.imageURI {

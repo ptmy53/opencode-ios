@@ -56,8 +56,6 @@ struct ModelPickerSheet: View {
             .navigationTitle("Modeller")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(AppTheme.canvas, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Bitti") { dismiss() }

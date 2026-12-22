@@ -179,8 +179,6 @@ struct ChatView: View {
         .background(AppTheme.canvas.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(AppTheme.canvas, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 SessionTitlePill(title: session.displayTitle, subtitle: sessionSubtitle)
@@ -438,6 +436,23 @@ struct ChatView: View {
 
     private var plusMenu: some View {
         Menu {
+            Section("Ekle") {
+                Button {
+                    showPhotos = true
+                } label: {
+                    Label("Fotoğraf", systemImage: "photo")
+                }
+                Button {
+                    showCamera = true
+                } label: {
+                    Label("Kamera", systemImage: "camera")
+                }
+                Button {
+                    showFileImporter = true
+                } label: {
+                    Label("Dosya", systemImage: "doc")
+                }
+            }
             if !agents.isEmpty {
                 Section("Ajan") {
                     ForEach(agents) { agent in
