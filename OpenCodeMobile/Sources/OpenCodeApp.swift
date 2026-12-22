@@ -5,7 +5,7 @@ import UserNotifications
 struct OpenCodeApp: App {
     @StateObject private var serverStore = ServerStore()
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("appearance") private var appearance = "dark"
     @AppStorage("textSize") private var textSize = "system"
 
     init() {

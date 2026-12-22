@@ -19,6 +19,7 @@ struct SessionListView: View {
             Group {
                 if sessions.isEmpty && isLoading {
                     ProgressView()
+                        .tint(AppTheme.textWeak)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if filteredSessions.isEmpty {
                     emptyState
@@ -26,39 +27,33 @@ struct SessionListView: View {
                     sessionList
                 }
             }
-            .background(AppTheme.canvas)
+            .background(AppTheme.canvas.ignoresSafeArea())
             .navigationTitle("OpenCode")
+            .navigationBarTitleDisplayMode(.large)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Oturum ara")
+            .toolbarBackground(AppTheme.canvas, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Menu {
-                        ForEach(serverStore.servers) { server in
-                            Button {
-                                serverStore.select(server.id)
-                            } label: {
-                                if server.id == serverStore.selectedID {
-                                    Label(server.name, systemImage: "checkmark")
-                                } else {
-                                    Text(server.name)
-                                }
-                            }
-                        }
-                        Divider()
-                        Button("Sunucuları yönet…") { showSettings = true }
-                    } label: {
-                        Image(systemName: "server.rack")
-                    }
+                    serverMenu
                 }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button {
                         showSettings = true
                     } label: {
                         Image(systemName: "gearshape")
+                            .foregroundStyle(AppTheme.text)
                     }
                     Button {
                         createSession()
                     } label: {
-                        if isCreating { ProgressView() } else { Image(systemName: "square.and.pencil") }
+                        if isCreating {
+                            ProgressView().tint(AppTheme.text)
+                        } else {
+                            Image(systemName: "square.and.pencil")
+                                .foregroundStyle(AppTheme.text)
+                        }
                     }
                     .disabled(isCreating)
                 }
@@ -80,6 +75,32 @@ struct SessionListView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+        }
+    }
+
+    private var serverMenu: some View {
+        Menu {
+            ForEach(serverStore.servers) { server in
+                Button {
+                    serverStore.select(server.id)
+                } label: {
+                    if server.id == serverStore.selectedID {
+                        Label(server.name, systemImage: "checkmark")
+                    } else {
+                        Text(server.name)
+                    }
+                }
+            }
+            Divider()
+            Button("Sunucuları yönet…") { showSettings = true }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "server.rack")
+                Text(serverStore.selectedServer?.name ?? "Sunucu")
+                    .lineLimit(1)
+                    .font(.subheadline.weight(.medium))
+            }
+            .foregroundStyle(AppTheme.text)
         }
     }
 
@@ -109,44 +130,101 @@ struct SessionListView: View {
     }
 
     private var sessionList: some View {
-        List {
-            ForEach(filteredSessions) { session in
-                NavigationLink(value: session) {
-                    HStack(spacing: 12) {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(accent(for: session).opacity(0.18))
-                            .frame(width: 38, height: 38)
-                            .overlay(
-                                Text(initial(for: session))
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(accent(for: session))
-                            )
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(session.displayTitle)
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(AppTheme.text)
-                                .lineLimit(1)
-                            if let date = session.updatedDate {
-                                Text(date.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.textWeak)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text("Recents")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.text)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+
+                VStack(spacing: 8) {
+                    ForEach(filteredSessions) { session in
+                        NavigationLink(value: session) {
+                            sessionRow(session)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                deleteSession(session)
+                            } label: {
+                                Label("Sil", systemImage: "trash")
                             }
                         }
-                        if activeIDs.contains(session.id) {
-                            Spacer()
-                            ProgressView()
-                                .controlSize(.mini)
-                        }
                     }
-                    .padding(.vertical, 3)
                 }
-                .listRowBackground(accent(for: session).opacity(0.05))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 96)
             }
-            .onDelete(perform: delete)
         }
-        .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(AppTheme.canvas)
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                createSession()
+            } label: {
+                HStack(spacing: 6) {
+                    if isCreating {
+                        ProgressView().controlSize(.mini).tint(AppTheme.onAccent)
+                    } else {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    Text("Yeni mesaj")
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(AppTheme.onAccent)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(AppTheme.accent, in: Capsule())
+            }
+            .disabled(isCreating)
+            .padding(.trailing, 16)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private func sessionRow(_ session: SessionSummary) -> some View {
+        let running = activeIDs.contains(session.id)
+        return HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(accent(for: session).opacity(0.18))
+                .frame(width: 38, height: 38)
+                .overlay(
+                    Text(initial(for: session))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(accent(for: session))
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.displayTitle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AppTheme.text)
+                    .lineLimit(1)
+                if let date = session.updatedDate {
+                    Text(date.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textWeak)
+                }
+            }
+            Spacer(minLength: 4)
+            if running {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(AppTheme.textWeak)
+            } else {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(running ? AppTheme.accent.opacity(0.4) : AppTheme.border.opacity(0.5), lineWidth: 0.5)
+        )
     }
 
     private var emptyState: some View {
@@ -186,7 +264,7 @@ struct SessionListView: View {
         }
     }
 
-    /// Oturum listesi açıkken başka sohbetlerdeki yeni mesajları bildirir ve
+    /// Oturum listesi açıkken başka sohbetlerdeki yeni asistan mesajlarını bildirir ve
     /// çalışan sohbetlerin karşısında çark gösterir.
     @MainActor
     private func pollUpdates() async {
@@ -204,19 +282,19 @@ struct SessionListView: View {
             guard let fetched = try? await client.sessions() else { continue }
             let fresh = fetched.filter { !$0.isArchived }
             let openID = UserDefaults.standard.string(forKey: "activeSessionID") ?? ""
-            var previous: [String: Double] = [:]
-            for session in sessions {
-                if let updated = session.time.updated {
-                    previous[session.id] = updated
-                }
-            }
+
+            // Yalnızca içeriği değişen ya da yeni oturumları incele; hepsini her turda
+            // mesaj uç noktasıyla sorgulamak ağır olur.
+            let known = sessions
             for session in fresh where session.id != openID {
-                guard let updated = session.time.updated,
-                      let old = previous[session.id],
-                      updated > old + 1 else { continue }
-                guard await BackgroundState.hasNewAssistantMessage(client, sessionID: session.id) else { continue }
+                let oldSession = known.first { $0.id == session.id }
+                let isNewSession = oldSession == nil
+                guard isNewSession || oldSession?.time.updated != session.time.updated else { continue }
+                // Yeni oturumda başlangıç parmak izi kaydedilir, bildirim üretilmez.
+                let hasMessage = await BackgroundState.hasNewAssistantMessage(client, sessionID: session.id)
+                guard hasMessage else { continue }
                 let now = Date()
-                if now.timeIntervalSince(lastNotified[session.id] ?? .distantPast) > 20 {
+                if now.timeIntervalSince(lastNotified[session.id] ?? .distantPast) > 12 {
                     lastNotified[session.id] = now
                     AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: false)
                     if soundEnabled {
@@ -226,6 +304,14 @@ struct SessionListView: View {
             }
             sessions = fresh
             BackgroundState.storeSessionStamps(fresh)
+        }
+    }
+
+    private func deleteSession(_ session: SessionSummary) {
+        guard let client = serverStore.client else { return }
+        sessions.removeAll { $0.id == session.id }
+        Task {
+            try? await client.deleteSession(session.id)
         }
     }
 
@@ -241,22 +327,6 @@ struct SessionListView: View {
                 path.append(session)
             } catch {
                 errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func delete(at offsets: IndexSet) {
-        guard let client = serverStore.client else { return }
-        let targets = offsets.map { filteredSessions[$0] }
-        let targetIDs = Set(targets.map(\.id))
-        sessions.removeAll { targetIDs.contains($0.id) }
-        Task {
-            for session in targets {
-                do {
-                    try await client.deleteSession(session.id)
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
             }
         }
     }

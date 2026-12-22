@@ -134,7 +134,7 @@ struct SetupView: View {
             }
             .padding(24)
         }
-        .background(AppTheme.canvas)
+        .background(AppTheme.canvas.ignoresSafeArea())
         .fullScreenCover(isPresented: $showScanner) {
             ScannerSheet { code in
                 connect(input: code)

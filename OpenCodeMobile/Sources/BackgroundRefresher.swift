@@ -26,18 +26,48 @@ enum BackgroundState {
         UserDefaults.standard.set(stamps, forKey: sessionStampsKey)
     }
 
-    /// Son mesaj kimliği değiştiyse VE yeni mesaj bir asistana aitse true.
-    /// Durum değişiklikleri (düşünüyor, kabuk çalışıyor vb.) yeni mesaj üretmez.
+    /// Bir oturumun görünen asistan metinlerinin parmak izi.
+    /// Araç çağrıları, "düşünüyor", kabuk çalıştırıldı gibi parçalar metin parmak izini
+    /// değiştirmez; bu yüzden yalnızca yeni bir asistan cevabı (metin) geldiğinde
+    /// bildirim gider.
+    static func assistantTextFingerprint(_ parts: [Message.ContentPart]) -> String {
+        let texts = parts.filter { $0.type == "text" }.compactMap { $0.text }.filter { !$0.isEmpty }
+        guard !texts.isEmpty else { return "" }
+        let joined = texts.joined(separator: "\u{1F}")
+        // Uzun cevaplarda dizgeyi küçük tutmak için basit bir özet kullanılıyor.
+        var hash: UInt64 = 0xCBF29CE484222325
+        for byte in joined.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001B3
+        }
+        return String(hash, radix: 16) + ":" + String(texts.count)
+    }
+
+    private static func fingerprintKey(_ sessionID: String) -> String {
+        "lastAssistantText." + sessionID
+    }
+
+    /// Oturuma görünen bir asistan metni eklendiğinde ve bu yeni metin daha önce
+    /// bildirilmediyse true döner. İlk çağrıda başlangıç durumu kaydedilir.
+    /// Mesaj kimlikleri araç/durum güncellemeleriyle değişebilir; karşılaştırma
+    /// asistan metin içeriği üzerinden yapılır.
+    @MainActor
     static func hasNewAssistantMessage(_ client: APIClient, sessionID: String) async -> Bool {
-        guard let fetched = try? await client.messages(sessionID: sessionID, limit: 5),
-              let newest = fetched.first else {
+        let defaults = UserDefaults.standard
+        let key = fingerprintKey(sessionID)
+
+        // Son birkaç mesajı çek: yeni asistan cevabının METNİ değişti mi?
+        // (Düşünüyor/araç çalıştırıldı gibi durum değişiklikleri metin parmak izini
+        // değiştirmez; bu yüzden bildirim üretmez.)
+        guard let fetched = try? await client.messages(sessionID: sessionID, limit: 8) else {
             return false
         }
-        let key = "lastMessage." + sessionID
-        let stored = UserDefaults.standard.string(forKey: key)
-        UserDefaults.standard.set(newest.id, forKey: key)
-        guard let stored else { return false }
-        return newest.id != stored && newest.type == "assistant"
+        let ordered = Array(fetched.reversed())
+        let previousText = defaults.string(forKey: key)
+        let textFingerprint = latestAssistantText(ordered)
+        defaults.set(textFingerprint, forKey: key)
+        guard let previousText, !textFingerprint.isEmpty else { return false }
+        return textFingerprint != previousText
     }
 
     static func update(server: SavedServer?, session: SessionSummary?, lastMessageID: String?) {
@@ -52,10 +82,27 @@ enum BackgroundState {
         }
         if let lastMessageID {
             defaults.set(lastMessageID, forKey: lastMessageIDKey)
-            if let session {
-                defaults.set(lastMessageID, forKey: "lastMessage." + session.id)
+        }
+    }
+
+    /// Son kullanıcı mesajından sonraki asistan parçalarının metin parmak izi.
+    static func latestAssistantText(_ messages: [Message]) -> String {
+        var parts: [Message.ContentPart] = []
+        if let lastUserIndex = messages.lastIndex(where: { $0.type == "user" }), lastUserIndex + 1 < messages.count {
+            for message in messages[(lastUserIndex + 1)...] where message.type == "assistant" {
+                parts.append(contentsOf: message.content ?? [])
             }
         }
+        return assistantTextFingerprint(parts)
+    }
+
+    /// Sohbet ekranından çağrılır: seçili oturumun güncel metin parmak izini kaydeder
+    /// ki uygulama içinde açık sohbet için bildirim üretilmesin.
+    static func rememberSeen(_ messages: [Message], sessionID: String) {
+        UserDefaults.standard.set(
+            latestAssistantText(messages),
+            forKey: fingerprintKey(sessionID)
+        )
     }
 }
 
@@ -87,6 +134,7 @@ enum BackgroundRefresher {
         }
     }
 
+    @MainActor
     private static func checkForNewMessages() async {
         let defaults = UserDefaults.standard
         guard let raw = defaults.string(forKey: BackgroundState.serverURLKey),
@@ -99,20 +147,14 @@ enum BackgroundRefresher {
         )
         guard let fetched = try? await client.sessions() else { return }
 
-        let known = defaults.dictionary(forKey: BackgroundState.sessionStampsKey) as? [String: Double] ?? [:]
-        var updated = known
+        let openID = defaults.string(forKey: "activeSessionID") ?? ""
         var notified = 0
-
-        for session in fetched where !session.isArchived {
-            guard let stamp = session.time.updated else { continue }
-            if let old = known[session.id], stamp > old + 1 {
-                if await BackgroundState.hasNewAssistantMessage(client, sessionID: session.id), notified < 3 {
-                    AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: true)
-                    notified += 1
-                }
+        for session in fetched where !session.isArchived && session.id != openID {
+            if notified >= 3 { break }
+            if await BackgroundState.hasNewAssistantMessage(client, sessionID: session.id) {
+                AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: true)
+                notified += 1
             }
-            updated[session.id] = stamp
         }
-        defaults.set(updated, forKey: BackgroundState.sessionStampsKey)
     }
 }

@@ -18,25 +18,147 @@ struct OpenCodeMark: View {
     }
 }
 
-struct UserMessageRow: View {
-    let message: Message
+// MARK: - Metin seçimi ve kopyalama
 
-    @State private var showCopied = false
+/// Mesaj içindeki kelimeleri uzun basarak seçmeye ve seçilen kısmı kopyalamaya yarar.
+/// SwiftUI `Text(...).textSelection` LazyVStack içinde güvenilir çalışmadığı için
+/// seçim doğrudan UIKit'in seçilebilir metin görünümüyle yapılır: parmağı basılı tutunca
+/// kelime seçilir, sürükleyerek genişletilir; menüde "Kopyala" ve "Tümünü Kopyala" çıkar.
+struct SelectableTextView: UIViewRepresentable {
+    let text: String
+    var fontSize: CGFloat = 16
+    var isMonospaced = false
+    var onCopied: (() -> Void)?
 
-    private func copyWhole() {
-        let value = message.text ?? ""
-        guard !value.isEmpty else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        UIPasteboard.general.string = value
-        withAnimation(.easeOut(duration: 0.15)) { showCopied = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-            withAnimation(.easeOut(duration: 0.2)) { showCopied = false }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.isEditable = false
+        view.isSelectable = true
+        view.isScrollEnabled = false
+        view.backgroundColor = .clear
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.delegate = context.coordinator
+        view.adjustsFontForContentSizeCategory = true
+        view.setContentCompressionResistancePriority(.required, for: .vertical)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.accessibilityIdentifier = "selectable-message"
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        context.coordinator.parent = self
+        let value = attributed()
+        let current = view.attributedText?.string ?? "\u{0}"
+        if current != value.string || view.attributedText?.length != value.length {
+            view.attributedText = value
         }
     }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? (UIScreen.main.bounds.width - 32)
+        let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: ceil(size.height))
+    }
+
+    private var linkColor: UIColor {
+        UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(rgb: 0xCFDFFD) : UIColor(rgb: 0x0040DF)
+        }
+    }
+
+    private func attributed() -> NSAttributedString {
+        // Dynamic Type: Ayarlar'daki yazı boyutu ayarı UIFontMetrics üzerinden uygulanır.
+        let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize
+        let scale = baseSize / 17.0
+        let size = fontSize * scale
+        let regular = isMonospaced
+            ? UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
+            : UIFont.systemFont(ofSize: size)
+        let color = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(rgb: 0xE4E4E7) : UIColor(rgb: 0x262626)
+        }
+
+        if !isMonospaced, let attr = try? AttributedString(
+            markdown: text,
+            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        ) {
+            let result = NSMutableAttributedString(attributedString: NSAttributedString(attr))
+            if result.length > 0 {
+                result.addAttributes([.font: regular, .foregroundColor: color], range: NSRange(location: 0, length: result.length))
+                result.enumerateAttribute(.link, in: NSRange(location: 0, length: result.length)) { value, range, _ in
+                    if value != nil {
+                        result.addAttribute(.foregroundColor, value: linkColor, range: range)
+                    }
+                }
+                return result
+            }
+        }
+
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: regular,
+            .foregroundColor: color,
+        ]
+        return NSAttributedString(string: text, attributes: attrs)
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: SelectableTextView
+
+        init(_ parent: SelectableTextView) {
+            self.parent = parent
+        }
+
+        /// Uzun basınca açılan menüye "Tümünü Kopyala" ekler.
+        func textView(
+            _ textView: UITextView,
+            editMenuForTextIn range: NSRange,
+            suggestedActions: [UIMenuElement]
+        ) -> UIMenu? {
+            let copyAll = UIAction(title: "Tümünü Kopyala", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+                UIPasteboard.general.string = textView.attributedText.string
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                self?.parent.onCopied?()
+            }
+            return UIMenu(children: suggestedActions + [copyAll])
+        }
+
+        /// Eski iOS davranışı için yedek: seçim yoksa uzun basmada kelime seç.
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard let selected = textView.selectedTextRange, selected.isEmpty else { return }
+        }
+    }
+}
+
+struct SelectableText: View {
+    let text: String
+    var fontSize: CGFloat = 16
+    var isMonospaced = false
+    var onCopied: (() -> Void)?
+
+    var body: some View {
+        SelectableTextView(
+            text: text,
+            fontSize: fontSize,
+            isMonospaced: isMonospaced,
+            onCopied: onCopied
+        )
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - Mesaj satırları
+
+struct UserMessageRow: View {
+    let message: Message
+
     var body: some View {
         HStack {
-            Spacer(minLength: 48)
+            Spacer(minLength: 52)
             VStack(alignment: .trailing, spacing: 6) {
                 if let files = message.files, !files.isEmpty {
                     HStack(spacing: 6) {
@@ -48,7 +170,7 @@ struct UserMessageRow: View {
                                     .resizable()
                                     .scaledToFill()
                                     .frame(width: 56, height: 56)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             } else if let uri = file.displayURI {
                                 MessageImageView(uri: uri, maxWidth: 120)
                             } else {
@@ -58,37 +180,22 @@ struct UserMessageRow: View {
                                         .lineLimit(1)
                                 }
                                 .font(.caption2)
-                                .foregroundStyle(AppTheme.text)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(AppTheme.canvasWeak, in: Capsule())
+                                .foregroundStyle(AppTheme.textWeak)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(AppTheme.surface, in: Capsule())
                             }
                         }
                     }
                 }
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(message.text ?? "")
-                        .foregroundStyle(AppTheme.text)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
+                if !(message.text ?? "").isEmpty {
+                    SelectableText(text: message.text ?? "")
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                         .background(
                             AppTheme.userBubble,
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                         )
-                        .contextMenu {
-                            Button {
-                                copyWhole()
-                            } label: {
-                                Label("Tüm mesajı kopyala", systemImage: "doc.on.doc")
-                            }
-                        }
-                    if showCopied {
-                        Text("Kopyalandı")
-                            .font(.caption2)
-                            .foregroundStyle(AppTheme.textWeak)
-                            .transition(.opacity)
-                    }
                 }
             }
         }
@@ -171,64 +278,117 @@ struct AssistantMessageRow: View {
         return lines
     }
 
+    private var textParts: [String] {
+        group.parts
+            .filter { $0.type == "text" }
+            .compactMap { $0.text }
+            .filter { !$0.isEmpty }
+    }
+
     var body: some View {
         if hasVisibleContent {
-            HStack(alignment: .top, spacing: 8) {
-                OpenCodeMark(size: 14)
-                    .padding(.top, 13)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(group.parts.enumerated()), id: \.offset) { _, part in
-                        if part.type == "text", let text = part.text, !text.isEmpty {
-                            MarkdownText(text: text)
-                        } else if let uri = part.imageURI {
-                            MessageImageView(uri: uri)
-                        }
-                        if part.type == "tool" {
-                            ForEach(Array((part.state?.content ?? []).enumerated()), id: \.offset) { _, content in
-                                if content.type == "file",
-                                   let mime = content.mime,
-                                   mime.hasPrefix("image/"),
-                                   let uri = content.uri {
-                                    MessageImageView(uri: uri)
-                                }
-                            }
+            VStack(alignment: .leading, spacing: 8) {
+                if !textParts.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(textParts.enumerated()), id: \.offset) { _, text in
+                            MarkdownBlock(text: text)
                         }
                     }
-                    if let error = group.error {
-                        Text(error)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        AppTheme.assistantBubble,
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    )
+                }
+                ForEach(Array(group.parts.enumerated()), id: \.offset) { _, part in
+                    if let uri = part.imageURI {
+                        MessageImageView(uri: uri)
                     }
-                    ForEach(Array(toolSummaryLines.enumerated()), id: \.offset) { index, line in
-                        HStack(spacing: 6) {
-                            if line.running && index == 0 {
-                                ProgressView()
-                                    .controlSize(.mini)
-                            } else {
-                                Image(systemName: line.icon)
-                                    .font(.caption2)
+                    if part.type == "tool" {
+                        ForEach(Array((part.state?.content ?? []).enumerated()), id: \.offset) { _, content in
+                            if content.type == "file",
+                               let mime = content.mime,
+                               mime.hasPrefix("image/"),
+                               let uri = content.uri {
+                                MessageImageView(uri: uri)
                             }
-                            Text(line.text)
-                                .font(.caption2)
-                                .lineLimit(1)
                         }
-                        .foregroundStyle(AppTheme.textWeak)
                     }
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    AppTheme.accent.opacity(0.10),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(AppTheme.accent.opacity(0.30))
-                )
+                if let error = group.error {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+                if !toolSummaryLines.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(Array(toolSummaryLines.enumerated()), id: \.offset) { index, line in
+                            HStack(spacing: 6) {
+                                if line.running && index == 0 {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                        .tint(AppTheme.textWeak)
+                                } else {
+                                    Image(systemName: line.icon)
+                                        .font(.caption2)
+                                }
+                                Text(line.text)
+                                    .font(.caption2)
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(AppTheme.textWeak)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                }
             }
-            .padding(.trailing, 20)
+            .padding(.trailing, 28)
         }
+    }
+}
+
+/// Metni seçilebilir parçalara ve kod bloklarına böler.
+struct MarkdownBlock: View {
+    let text: String
+
+    var body: some View {
+        let segments = MarkdownText.segments(of: text)
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                switch segment {
+                case .text(let value):
+                    let trimmed = value.trimmingCharacters(in: .newlines)
+                    if !trimmed.trimmingCharacters(in: .whitespaces).isEmpty {
+                        SelectableText(text: trimmed)
+                    }
+                case .code(let value):
+                    CodeBlock(text: MarkdownText.cleanCode(value))
+                }
+            }
+        }
+    }
+}
+
+struct CodeBlock: View {
+    let text: String
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            SelectableText(
+                text: text,
+                fontSize: 13,
+                isMonospaced: true
+            )
+            .padding(12)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.canvasWeak, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(AppTheme.border.opacity(0.5))
+        )
     }
 }
 
@@ -247,7 +407,7 @@ struct MessageImageView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: maxWidth)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else if let url = URL(string: uri), uri.hasPrefix("http") {
                 AsyncImage(url: url) { phase in
                     switch phase {
@@ -309,40 +469,10 @@ struct NoticeRow: View {
     }
 }
 
-struct MarkdownText: View {
-    let text: String
-
+struct MarkdownText {
     enum Segment {
         case text(String)
         case code(String)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(Self.segments(of: text).enumerated()), id: \.offset) { _, segment in
-                switch segment {
-                case .text(let value):
-                    Text(Self.attributed(value))
-                        .foregroundStyle(AppTheme.bodyText)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                case .code(let value):
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(Self.cleanCode(value))
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(AppTheme.bodyText)
-                            .textSelection(.enabled)
-                            .padding(10)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AppTheme.canvasWeak, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(AppTheme.border.opacity(0.4))
-                    )
-                }
-            }
-        }
     }
 
     /// Kod bloğu metni: fazladan boş satırları kırpar, baş/son boşlukları atar.
@@ -363,12 +493,6 @@ struct MarkdownText: View {
 
     static func normalized(_ text: String) -> String {
         text.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
-    }
-
-    static func attributed(_ text: String) -> AttributedString {        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace
-        )
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 
     static func segments(of text: String) -> [Segment] {

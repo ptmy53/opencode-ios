@@ -15,7 +15,6 @@ struct AssistantGroup: Identifiable {
     let id: String
     var parts: [Message.ContentPart]
     var error: String?
-    var notified = false
 }
 
 enum ChatRow: Identifiable {
@@ -84,15 +83,16 @@ struct ChatView: View {
     @State private var showFileBrowser = false
     @State private var showCamera = false
     @State private var jobs: [JobInfo] = []
-    @State private var scrollTargetID: String?
-    @State private var isAtBottom = true
     @State private var restoredScroll = false
+    @State private var isAtBottom = true
+    @State private var scrollTargetID: String?
+    @State private var showModelSheet = false
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
+                    LazyVStack(alignment: .leading, spacing: 16) {
                         if messages.isEmpty {
                             Text("Mesaj yok. Aşağıdan bir şey yazın.")
                                 .font(.footnote)
@@ -127,12 +127,13 @@ struct ChatView: View {
                         if isActive {
                             HStack(spacing: 8) {
                                 OpenCodeMark(size: 13)
-                                ProgressView()
-                                    .controlSize(.small)
                                 Text(activityText)
                                     .font(.caption)
                                     .foregroundStyle(AppTheme.textWeak)
                                     .lineLimit(1)
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .tint(AppTheme.textWeak)
                             }
                         }
                         Color.clear
@@ -140,16 +141,16 @@ struct ChatView: View {
                             .id("bottom")
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
+                    .padding(.top, 14)
+                    .padding(.bottom, 20)
                 }
                 .coordinateSpace(name: "chatScroll")
                 .background(AppTheme.canvas)
                 .scrollDismissesKeyboard(.interactively)
-                .simultaneousGesture(TapGesture().onEnded { hideKeyboard() })
                 .onPreferenceChange(RowOffsetKey.self, perform: handleOffsets)
                 .onChange(of: messages, perform: { _ in handleMessagesChanged(proxy) })
                 .onAppear {
-                    // İlk açılışta ve içerik yüksekliği sonradan oturunca en alta in.
+                    // İlk açılışta içerik yüksekliği sonradan oturunca da en alta in.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { restoreInitialScroll(proxy) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { restoreInitialScroll(proxy) }
                 }
@@ -166,7 +167,7 @@ struct ChatView: View {
                                 .background(.ultraThinMaterial, in: Circle())
                         }
                         .padding(.trailing, 16)
-                        .padding(.bottom, 8)
+                        .padding(.bottom, 10)
                     }
                 }
             }
@@ -175,17 +176,33 @@ struct ChatView: View {
             }
             composer
         }
-        .background(AppTheme.canvas)
-        .navigationTitle(session.displayTitle)
+        .background(AppTheme.canvas.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(AppTheme.canvas, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                SessionTitlePill(title: session.displayTitle, subtitle: sessionSubtitle)
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
-                if let tokenText {
-                    Text(tokenText)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(AppTheme.textWeak)
+                Menu {
+                    if let tokenText {
+                        Text(tokenText)
+                    }
+                    Button {
+                        Task { await loadCatalog() }
+                    } label: {
+                        Label("Yenile", systemImage: "arrow.clockwise")
+                    }
+                    Button {
+                        showFileBrowser = true
+                    } label: {
+                        Label("Dosyalar", systemImage: "folder")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(AppTheme.text)
                 }
             }
         }
@@ -226,6 +243,16 @@ struct ChatView: View {
             FileBrowserView()
                 .environmentObject(serverStore)
         }
+        .sheet(isPresented: $showModelSheet) {
+            ModelPickerSheet(
+                groups: modelGroups,
+                selected: selectedModel,
+                onSelect: { model in
+                    showModelSheet = false
+                    select(model)
+                }
+            )
+        }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { data in
                 attachments.append(
@@ -239,18 +266,24 @@ struct ChatView: View {
         }
     }
 
+    private var sessionSubtitle: String? {
+        guard let url = serverStore.selectedServer?.url else { return nil }
+        return url.host
+    }
+
     private func pendingEchoRow(_ echo: PendingEcho) -> some View {
         HStack {
-            Spacer(minLength: 48)
+            Spacer(minLength: 52)
             VStack(alignment: .trailing, spacing: 4) {
                 Text(echo.text)
                     .foregroundStyle(AppTheme.text)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                     .background(
                         AppTheme.userBubble,
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                     )
+                    .opacity(0.7)
                 HStack(spacing: 6) {
                     if echo.fileCount > 0 {
                         Label("\(echo.fileCount) ek", systemImage: "paperclip")
@@ -263,24 +296,24 @@ struct ChatView: View {
         }
     }
 
+    // MARK: - Composer
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if isLoadingAttachments {
                 ProgressView(value: attachmentProgress)
                     .tint(AppTheme.accent)
             }
-
-            catalogBar
-
-            HStack(alignment: .bottom, spacing: 8) {
-                paperclip
-                inputField
-                micButton
-                sendButton
+            if !attachments.isEmpty {
+                attachmentChips
             }
+            if speech.isRecording {
+                listeningBar
+            }
+            composerBox
         }
         .padding(.horizontal, 12)
-        .padding(.top, 6)
+        .padding(.top, 8)
         .padding(.bottom, 8)
         .background(AppTheme.canvas)
         .fixedSize(horizontal: false, vertical: true)
@@ -291,69 +324,135 @@ struct ChatView: View {
         }
     }
 
-    private var catalogBar: some View {
-        HStack(spacing: 8) {
-            modelMenu
-            if !agents.isEmpty {
-                agentMenu
+    private var composerBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            inputField
+            HStack(spacing: 8) {
+                plusMenu
+                modelChip
+                Spacer(minLength: 4)
+                micButton
+                sendButton
             }
-            Spacer(minLength: 0)
-            plusMenu
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(AppTheme.border.opacity(0.55), lineWidth: 0.5)
+        )
+    }
+
+    private var inputField: some View {
+        TextField("Mesaj yazın…", text: $draft, axis: .vertical)
+            .lineLimit(1...6)
+            .textFieldStyle(.plain)
+            .foregroundStyle(AppTheme.text)
+            .font(.body)
+            .padding(.horizontal, 4)
+            .padding(.top, 2)
+            .frame(maxHeight: 140)
+    }
+
+    private var attachmentChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(attachments) { attachment in
+                    HStack(spacing: 6) {
+                        Image(systemName: "paperclip")
+                        Text(attachment.name)
+                            .lineLimit(1)
+                        Button {
+                            attachments.removeAll { $0.id == attachment.id }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(AppTheme.textWeak)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(AppTheme.canvasWeak, in: Capsule())
+                }
+            }
         }
     }
 
-    private var modelMenu: some View {
+    private var listeningBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                speech.stop()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.text)
+                    .frame(width: 30, height: 30)
+                    .background(AppTheme.surface, in: Circle())
+            }
+            HStack(spacing: 3) {
+                ForEach(0..<12, id: \.self) { index in
+                    Capsule()
+                        .fill(AppTheme.textWeak.opacity(0.7))
+                        .frame(width: 3, height: CGFloat(8 + (index % 5) * 3))
+                }
+            }
+            Spacer()
+            Button {
+                speech.stop()
+            } label: {
+                Image(systemName: "stop.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.onAccent)
+                    .frame(width: 30, height: 30)
+                    .background(AppTheme.accent, in: Circle())
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(AppTheme.surface, in: Capsule())
+        .overlay(Capsule().strokeBorder(AppTheme.border.opacity(0.55), lineWidth: 0.5))
+    }
+
+    private var modelChip: some View {
+        Button {
+            showModelSheet = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "cpu")
+                    .font(.caption2)
+                Text(selectedModel?.name ?? "Model")
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+            .foregroundStyle(AppTheme.textWeak)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(AppTheme.canvasWeak, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var plusMenu: some View {
         Menu {
-            if models.isEmpty {
-                Text("Model bulunamadı")
-            } else {
-                ForEach(modelGroups) { group in
-                    Section(group.provider) {
-                        ForEach(group.models) { model in
-                            Button {
-                                select(model)
-                            } label: {
-                                if model.id == selectedModel?.id {
-                                    Label(model.name, systemImage: "checkmark")
-                                } else {
-                                    Text(model.name)
-                                }
+            if !agents.isEmpty {
+                Section("Ajan") {
+                    ForEach(agents) { agent in
+                        Button {
+                            selectAgent(agent)
+                        } label: {
+                            if agent.id == selectedAgent?.id {
+                                Label(agent.name, systemImage: "checkmark")
+                            } else {
+                                Text(agent.name)
                             }
                         }
                     }
                 }
             }
-            Divider()
-            Button {
-                Task { await loadCatalog() }
-            } label: {
-                Label("Modelleri yenile", systemImage: "arrow.clockwise")
-            }
-        } label: {
-            chip(icon: "cpu", title: selectedModel?.name ?? "Model", showsChevron: true)
-        }
-    }
-
-    private var agentMenu: some View {
-        Menu {
-            ForEach(agents) { agent in
-                Button {
-                    selectAgent(agent)
-                } label: {
-                    if agent.id == selectedAgent?.id {
-                        Label(agent.name, systemImage: "checkmark")
-                    } else {
-                        Text(agent.name)
-                    }
-                }
-            }
-        } label: {
-            chip(icon: "person.crop.square", title: selectedAgent?.name ?? "Ajan", showsChevron: true)
-        }
-    }
-
-    private var plusMenu: some View {
-        Menu {
             Section("Komutlar") {
                 if commands.isEmpty {
                     Text("Komut yok")
@@ -375,82 +474,19 @@ struct ChatView: View {
             } label: {
                 Label("Dosyalar", systemImage: "folder")
             }
+            Button {
+                Task { await loadCatalog() }
+            } label: {
+                Label("Yenile", systemImage: "arrow.clockwise")
+            }
         } label: {
             Image(systemName: "plus")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.textWeak)
-                .frame(width: 28, height: 28)
+                .font(.body.weight(.medium))
+                .foregroundStyle(AppTheme.text)
+                .frame(width: 34, height: 34)
                 .background(AppTheme.canvasWeak, in: Circle())
         }
-    }
-
-    private func chip(icon: String, title: String, showsChevron: Bool) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-            Text(title)
-                .lineLimit(1)
-            if showsChevron {
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9))
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(AppTheme.textWeak)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(AppTheme.canvasWeak, in: Capsule())
-    }
-
-    private var paperclip: some View {
-        Menu {
-            Button {
-                showPhotos = true
-            } label: {
-                Label("Fotoğraf", systemImage: "photo")
-            }
-            Button {
-                showCamera = true
-            } label: {
-                Label("Kamera", systemImage: "camera")
-            }
-            Button {
-                showFileImporter = true
-            } label: {
-                Label("Dosya", systemImage: "doc")
-            }
-            if !attachments.isEmpty {
-                Divider()
-                Section("Ekler") {
-                    ForEach(attachments) { attachment in
-                        Button(role: .destructive) {
-                            attachments.removeAll { $0.id == attachment.id }
-                        } label: {
-                            Label(attachment.name, systemImage: "xmark.circle")
-                        }
-                    }
-                    Button(role: .destructive) {
-                        attachments.removeAll()
-                    } label: {
-                        Label("Tümünü temizle", systemImage: "trash")
-                    }
-                }
-            }
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "paperclip")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(AppTheme.textWeak)
-                    .frame(width: 30, height: 38)
-                if !attachments.isEmpty {
-                    Text("\(attachments.count)")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(AppTheme.canvas)
-                        .padding(3)
-                        .background(AppTheme.accent, in: Circle())
-                        .offset(x: 4, y: 2)
-                }
-            }
-        }
+        .buttonStyle(.plain)
     }
 
     private var micButton: some View {
@@ -463,51 +499,35 @@ struct ChatView: View {
             }
         } label: {
             Image(systemName: speech.isRecording ? "mic.fill" : "mic")
-                .font(.system(size: 16, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(speech.isRecording ? Color.red : AppTheme.textWeak)
-                .frame(width: 30, height: 38)
+                .frame(width: 34, height: 34)
         }
-    }
-
-    private var inputField: some View {
-        TextField("Mesaj yazın…", text: $draft, axis: .vertical)
-            .lineLimit(1...6)
-            .textFieldStyle(.plain)
-            .foregroundStyle(AppTheme.text)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(
-                AppTheme.canvasWeak,
-                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(AppTheme.border.opacity(0.4))
-            )
-            .frame(maxHeight: 140)
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private var sendButton: some View {
         HStack(spacing: 6) {
-            Button(action: send) {
-                Image(systemName: isActive ? "arrow.up.message" : "arrow.up")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(AppTheme.canvas)
-                    .frame(width: 38, height: 38)
-                    .background(canSend ? AppTheme.accent : AppTheme.textTertiary, in: Circle())
-            }
-            .disabled(!canSend || isSending)
-
             if isActive {
                 Button(action: stop) {
                     Image(systemName: "stop.fill")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
+                        .frame(width: 36, height: 36)
                         .background(Color.red, in: Circle())
                 }
+                .buttonStyle(.plain)
             }
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(AppTheme.onAccent)
+                    .frame(width: 36, height: 36)
+                    .background(canSend ? AppTheme.accent : AppTheme.surfaceStrong, in: Circle())
+            }
+            .disabled(!canSend || isSending)
+            .buttonStyle(.plain)
         }
     }
 
@@ -518,6 +538,7 @@ struct ChatView: View {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.mini)
+                            .tint(AppTheme.textWeak)
                         Image(systemName: job.kind == "shell" ? "terminal" : "person.2")
                             .font(.caption2)
                         Text(jobLabel(job))
@@ -584,10 +605,6 @@ struct ChatView: View {
         )
     }
 
-    private func hideKeyboard() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
-
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
         withAnimation(.easeOut(duration: 0.2)) {
             proxy.scrollTo("bottom", anchor: .bottom)
@@ -613,7 +630,6 @@ struct ChatView: View {
         if !restoredScroll {
             restoredScroll = true
             scrollTargetID = Self.rows(from: messages).last?.id
-            // Liste ilk yüksekliklerini alsın diye bir sonraki döngüde kaydır.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 proxy.scrollTo("bottom", anchor: .bottom)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -656,6 +672,7 @@ struct ChatView: View {
                     pendingEcho = nil
                 }
             }
+            BackgroundState.rememberSeen(ordered, sessionID: session.id)
             BackgroundState.update(
                 server: serverStore.selectedServer,
                 session: session,
@@ -846,7 +863,7 @@ struct ChatView: View {
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             guard let data = try? Data(contentsOf: url), data.count <= 8_000_000 else { continue }
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            attachments.append(PendingAttachment(name: url.lastPathComponent, mime: mime, data: data))
+            attachments.append(PendingAttachment(name: url.path, mime: mime, data: data))
         }
     }
 
@@ -877,7 +894,7 @@ struct ChatView: View {
         }
     }
 
-    static func rows(from messages: [Message], notified: Set<String> = []) -> [ChatRow] {
+    static func rows(from messages: [Message]) -> [ChatRow] {
         var rows: [ChatRow] = []
         var group: AssistantGroup?
 
@@ -895,9 +912,6 @@ struct ChatView: View {
                     group = AssistantGroup(id: message.id, parts: [], error: nil)
                 }
                 group?.parts.append(contentsOf: message.content ?? [])
-                if notified.contains(message.id) {
-                    group?.notified = true
-                }
                 if let error = message.error?.message {
                     group?.error = error
                 }

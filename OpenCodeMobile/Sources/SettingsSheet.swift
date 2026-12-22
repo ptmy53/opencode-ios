@@ -9,7 +9,7 @@ struct SettingsSheet: View {
     @State private var address = ""
     @State private var password = ""
     @State private var isAdding = false
-    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("appearance") private var appearance = "dark"
     @AppStorage("textSize") private var textSize = "system"
     @AppStorage("notificationSound") private var notificationSound = true
 
@@ -32,11 +32,13 @@ struct SettingsSheet: View {
                     }
 
                     Toggle("Bildirim sesi", isOn: $notificationSound)
+                        .tint(AppTheme.accent)
 
                     if notificationSound {
                         Button("Sesi dene") {
                             NotificationSound.shared.play()
                         }
+                        .foregroundStyle(AppTheme.accent)
                     }
                 }
 
@@ -48,21 +50,22 @@ struct SettingsSheet: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(server.name)
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(AppTheme.text)
                                     Text(server.urlString)
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(AppTheme.textWeak)
                                 }
                                 Spacer()
                                 if server.id == serverStore.selectedID {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(AppTheme.accent)
                                 }
                             }
                         }
                     }
                     .onDelete(perform: delete)
                     Button("Yeni sunucu ekle") { startAdding() }
+                        .foregroundStyle(AppTheme.accent)
                 }
 
                 Section(isAdding ? "Yeni sunucu" : "Sunucuyu düzenle") {
@@ -81,11 +84,13 @@ struct SettingsSheet: View {
                 Section("Uzaktan bağlantı") {
                     Text("Aynı ağ dışından bağlanmak için bilgisayarda ve telefonda Tailscale/NetBird gibi bir VPN kullanın veya sunucuyu bir tünelle (ör. Cloudflare Tunnel) yayınlayın. Uygulamaya verilen adresi girin; erişimi sunucu şifresi korur.")
                         .font(.footnote)
+                        .foregroundStyle(AppTheme.textWeak)
                 }
 
                 Section("Nasıl başlatılır?") {
                     Text("Bilgisayarda server/start-opencode-phone.bat dosyasını çalıştırın. Şifre server/opencode-password.txt dosyasında.")
                         .font(.footnote)
+                        .foregroundStyle(AppTheme.textWeak)
                 }
 
                 Section("Uygulama") {
@@ -97,15 +102,29 @@ struct SettingsSheet: View {
                     }
                 }
             }
-            .navigationTitle("Sunucular")
             .scrollContentBackground(.hidden)
             .background(AppTheme.canvas)
+            .navigationTitle("Ayarlar")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(AppTheme.canvas, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Bitti") { dismiss() }
+                        .foregroundStyle(AppTheme.accent)
                 }
             }
             .onAppear(perform: loadSelected)
+        }
+        .preferredColorScheme(colorScheme)
+    }
+
+    private var colorScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
         }
     }
 
