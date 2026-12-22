@@ -21,6 +21,8 @@ struct OpenCodeMark: View {
 struct UserMessageRow: View {
     let message: Message
 
+    @State private var showCopied = false
+
     var body: some View {
         HStack {
             Spacer(minLength: 48)
@@ -53,14 +55,30 @@ struct UserMessageRow: View {
                         }
                     }
                 }
-                Text(message.text ?? "")
-                    .foregroundStyle(AppTheme.text)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(
-                        AppTheme.userBubble,
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(message.text ?? "")
+                        .foregroundStyle(AppTheme.text)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(
+                            AppTheme.userBubble,
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                        .onLongPressGesture(minimumDuration: 0.35) {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            UIPasteboard.general.string = message.text ?? ""
+                            withAnimation(.easeOut(duration: 0.15)) { showCopied = true }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                                withAnimation(.easeOut(duration: 0.2)) { showCopied = false }
+                            }
+                        }
+                    if showCopied {
+                        Text("Kopyalandı")
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.textWeak)
+                            .transition(.opacity)
+                    }
+                }
             }
         }
     }
@@ -74,6 +92,27 @@ struct ToolSummary {
 
 struct AssistantMessageRow: View {
     let group: AssistantGroup
+
+    @State private var showCopied = false
+
+    private var copyableText: String {
+        group.parts
+            .filter { $0.type == "text" }
+            .compactMap { $0.text }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+    }
+
+    private func copyAll() {
+        let value = copyableText
+        guard !value.isEmpty else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        UIPasteboard.general.string = value
+        withAnimation(.easeOut(duration: 0.15)) { showCopied = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            withAnimation(.easeOut(duration: 0.2)) { showCopied = false }
+        }
+    }
 
     private var hasVisibleContent: Bool {
         if group.error != nil { return true }
@@ -197,6 +236,20 @@ struct AssistantMessageRow: View {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(AppTheme.accent.opacity(0.30))
                 )
+                .overlay(alignment: .topTrailing) {
+                    if showCopied {
+                        Text("Kopyalandı")
+                            .font(.caption2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .foregroundStyle(AppTheme.text)
+                            .padding(6)
+                            .transition(.opacity)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: 0.35, perform: copyAll)
             }
             .padding(.trailing, 20)
         }
@@ -299,7 +352,7 @@ struct MarkdownText: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 case .code(let value):
                     ScrollView(.horizontal, showsIndicators: false) {
-                        Text(value)
+                        Text(Self.cleanCode(value))
                             .font(.system(.footnote, design: .monospaced))
                             .foregroundStyle(AppTheme.bodyText)
                             .padding(10)
@@ -313,6 +366,22 @@ struct MarkdownText: View {
                 }
             }
         }
+    }
+
+    /// Kod bloğu metni: fazladan boş satırları kırpar, baş/son boşlukları atar.
+    static func cleanCode(_ value: String) -> String {
+        var lines = value.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty ? "" : String(line)
+        }
+        while lines.first == "" { lines.removeFirst() }
+        while lines.last == "" { lines.removeLast() }
+        var merged: [String] = []
+        for line in lines {
+            if line.isEmpty, merged.last == "" { continue }
+            merged.append(line)
+        }
+        return merged.joined(separator: "\n")
     }
 
     static func normalized(_ text: String) -> String {
