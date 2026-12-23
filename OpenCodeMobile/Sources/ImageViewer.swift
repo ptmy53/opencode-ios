@@ -1,10 +1,44 @@
 import SwiftUI
 import UIKit
 
-/// Tam ekran görüntüleyicide gösterilecek görsel (Identifiable sarmalayıcı).
-struct ZoomedImage: Identifiable {
-    let id = UUID()
-    let image: UIImage
+/// Bellekte tutulan görsel önbelleği: sohbetten çıkıp dönünce görseller
+/// yeniden indirilmeden/çözülmeden anında gösterilir.
+enum ImageCache {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 150
+        return cache
+    }()
+
+    static func image(for key: String) -> UIImage? {
+        cache.object(forKey: key as NSString)
+    }
+
+    static func store(_ image: UIImage, for key: String) {
+        cache.setObject(image, forKey: key as NSString)
+    }
+}
+
+/// Tek görüntüleyici tüm uygulama için: satırlar kendi fullScreenCover'larını
+/// açmak yerine buradan ister; böylece aynı görsele tekrar dokunulduğunda da
+/// güvenilir şekilde açılır.
+final class ImageViewerCenter: ObservableObject {
+    static let shared = ImageViewerCenter()
+
+    @Published var isPresented = false
+    @Published var image: UIImage?
+
+    func open(_ image: UIImage) {
+        let show = {
+            self.image = image
+            self.isPresented = true
+        }
+        if Thread.isMainThread {
+            show()
+        } else {
+            DispatchQueue.main.async(execute: show)
+        }
+    }
 }
 
 /// Tam ekran görsel görüntüleyici.

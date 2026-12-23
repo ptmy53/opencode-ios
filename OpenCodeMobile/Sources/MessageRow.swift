@@ -156,8 +156,6 @@ struct SelectableText: View {
 struct UserMessageRow: View {
     let message: Message
 
-    @State private var zoomed: ZoomedImage?
-
     var body: some View {
         HStack {
             Spacer(minLength: 52)
@@ -166,18 +164,8 @@ struct UserMessageRow: View {
                     HStack(spacing: 6) {
                         ForEach(Array(files.prefix(4).enumerated()), id: \.offset) { _, file in
                             if file.mime?.hasPrefix("image/") == true,
-                               let data = file.imageData,
-                               let uiImage = UIImage(data: data) {
-                                Button {
-                                    zoomed = ZoomedImage(image: uiImage)
-                                } label: {
-                                    Image(uiImage: uiImage)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 56, height: 56)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
+                               let data = file.imageData {
+                                InlineImageThumb(data: data)
                             } else if let uri = file.displayURI {
                                 MessageImageView(uri: uri, maxWidth: 120)
                             } else {
@@ -206,9 +194,50 @@ struct UserMessageRow: View {
                 }
             }
         }
-        .fullScreenCover(item: $zoomed) { item in
-            ImageViewer(image: item.image)
+    }
+}
+
+/// Kullanıcı mesajındaki küçük görsel: çözülen görsel önbellekte tutulur,
+/// dokununca tam ekran görüntüleyici açılır.
+struct InlineImageThumb: View {
+    let data: Data
+
+    @State private var image: UIImage?
+
+    private var cacheKey: String {
+        "inline-\(data.count)-\(data.hashValue)"
+    }
+
+    var body: some View {
+        Group {
+            if let image {
+                Button {
+                    ImageViewerCenter.shared.open(image)
+                } label: {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 56, height: 56)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            } else {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(AppTheme.canvasWeak)
+                    .frame(width: 56, height: 56)
+                    .onAppear(perform: decode)
+            }
         }
+    }
+
+    private func decode() {
+        if let cached = ImageCache.image(for: cacheKey) {
+            image = cached
+            return
+        }
+        guard let decoded = UIImage(data: data) else { return }
+        ImageCache.store(decoded, for: cacheKey)
+        image = decoded
     }
 }
 
@@ -413,13 +442,12 @@ struct MessageImageView: View {
     @EnvironmentObject private var serverStore: ServerStore
     @State private var image: UIImage?
     @State private var failed = false
-    @State private var zoomed: ZoomedImage?
 
     var body: some View {
         Group {
             if let image {
                 Button {
-                    zoomed = ZoomedImage(image: image)
+                    ImageViewerCenter.shared.open(image)
                 } label: {
                     Image(uiImage: image)
                         .resizable()
@@ -433,30 +461,32 @@ struct MessageImageView: View {
                     .task { await load() }
             }
         }
-        .fullScreenCover(item: $zoomed) { item in
-            ImageViewer(image: item.image)
-        }
     }
 
     private func load() async {
-        if uri.hasPrefix("data:"), let data = Self.decodeDataURI(uri), let decoded = UIImage(data: data) {
-            image = decoded
+        // Önbellekte varsa yeniden indirme/çözme yapılmaz.
+        if let cached = ImageCache.image(for: uri) {
+            image = cached
             return
         }
-        if uri.hasPrefix("media:"), let client = serverStore.client {
+        var decoded: UIImage?
+        if uri.hasPrefix("data:"), let data = Self.decodeDataURI(uri) {
+            decoded = UIImage(data: data)
+        } else if uri.hasPrefix("media:"), let client = serverStore.client {
             let hash = String(uri.dropFirst("media:".count))
-            if let data = try? await client.media(hash: hash), let decoded = UIImage(data: data) {
-                image = decoded
-                return
+            if let data = try? await client.media(hash: hash) {
+                decoded = UIImage(data: data)
             }
+        } else if uri.hasPrefix("http"), let url = URL(string: uri),
+                  let (data, _) = try? await URLSession.shared.data(from: url) {
+            decoded = UIImage(data: data)
         }
-        if uri.hasPrefix("http"), let url = URL(string: uri),
-           let (data, _) = try? await URLSession.shared.data(from: url),
-           let decoded = UIImage(data: data) {
+        if let decoded {
+            ImageCache.store(decoded, for: uri)
             image = decoded
-            return
+        } else {
+            failed = true
         }
-        failed = true
     }
 
     static func decodeDataURI(_ uri: String) -> Data? {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var serverStore: ServerStore
+    @StateObject private var viewer = ImageViewerCenter.shared
 
     @State private var isPairing = false
     @State private var pairingMessage: String?
@@ -16,6 +17,11 @@ struct RootView: View {
             }
         }
         .onOpenURL(perform: handle)
+        .fullScreenCover(isPresented: $viewer.isPresented) {
+            if let image = viewer.image {
+                ImageViewer(image: image)
+            }
+        }
         .overlay {
             if isPairing {
                 ProgressView("Eşleştiriliyor…")
