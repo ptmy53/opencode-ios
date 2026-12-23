@@ -827,8 +827,8 @@ struct ChatView: View {
         guard (!text.isEmpty || !attachments.isEmpty), let client = serverStore.client else { return }
         let outgoing = attachments
         let totalBytes = outgoing.reduce(0) { $0 + $1.byteCount }
-        guard totalBytes <= 20_000_000 else {
-            errorMessage = "Ekler çok büyük (en fazla 20 MB)."
+        guard totalBytes <= 100_000_000 else {
+            errorMessage = "Ekler çok büyük (en fazla 100 MB)."
             return
         }
 
@@ -911,7 +911,7 @@ struct ChatView: View {
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url), data.count <= 20_000_000 else { continue }
+            guard let data = try? Data(contentsOf: url), data.count <= 100_000_000 else { continue }
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
             attachments.append(PendingAttachment(name: url.path, mime: mime, data: data))
         }
