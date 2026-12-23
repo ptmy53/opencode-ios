@@ -156,6 +156,8 @@ struct SelectableText: View {
 struct UserMessageRow: View {
     let message: Message
 
+    @State private var zoomed: ZoomedImage?
+
     var body: some View {
         HStack {
             Spacer(minLength: 52)
@@ -166,11 +168,16 @@ struct UserMessageRow: View {
                             if file.mime?.hasPrefix("image/") == true,
                                let data = file.imageData,
                                let uiImage = UIImage(data: data) {
-                                Image(uiImage: uiImage)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 56, height: 56)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                Button {
+                                    zoomed = ZoomedImage(image: uiImage)
+                                } label: {
+                                    Image(uiImage: uiImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 56, height: 56)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
                             } else if let uri = file.displayURI {
                                 MessageImageView(uri: uri, maxWidth: 120)
                             } else {
@@ -198,6 +205,9 @@ struct UserMessageRow: View {
                         )
                 }
             }
+        }
+        .fullScreenCover(item: $zoomed) { item in
+            ImageViewer(image: item.image)
         }
     }
 }
@@ -403,33 +413,28 @@ struct MessageImageView: View {
     @EnvironmentObject private var serverStore: ServerStore
     @State private var image: UIImage?
     @State private var failed = false
+    @State private var zoomed: ZoomedImage?
 
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: maxWidth)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else if let url = URL(string: uri), uri.hasPrefix("http") {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: maxWidth)
-                    case .failure:
-                        EmptyView()
-                    default:
-                        ProgressView()
-                    }
+                Button {
+                    zoomed = ZoomedImage(image: image)
+                } label: {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: maxWidth)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
+                .buttonStyle(.plain)
             } else if !failed {
                 ProgressView()
                     .task { await load() }
             }
+        }
+        .fullScreenCover(item: $zoomed) { item in
+            ImageViewer(image: item.image)
         }
     }
 
@@ -444,6 +449,12 @@ struct MessageImageView: View {
                 image = decoded
                 return
             }
+        }
+        if uri.hasPrefix("http"), let url = URL(string: uri),
+           let (data, _) = try? await URLSession.shared.data(from: url),
+           let decoded = UIImage(data: data) {
+            image = decoded
+            return
         }
         failed = true
     }
