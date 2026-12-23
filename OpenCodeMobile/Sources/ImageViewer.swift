@@ -7,17 +7,38 @@ struct ZoomedImage: Identifiable {
     let image: UIImage
 }
 
-/// Tam ekran görsel görüntüleyici: koyu zemin, kapat düğmesi,
-/// iki parmakla yakınlaştırma ve çift dokunmayla yakınlaştırma.
+/// Tam ekran görsel görüntüleyici.
+/// Saf SwiftUI: görsel ekrana tam sığar; iki parmakla yakınlaştırma, kaydırma
+/// ve çift dokunmayla hızlı yakınlaştırma desteklenir. Yakınlaştırma bırakınca
+/// sıfırlanmaz, durum SwiftUI tarafında tutulur.
 struct ImageViewer: View {
     let image: UIImage
     @Environment(\.dismiss) private var dismiss
 
+    @State private var scale: CGFloat = 1
+    @State private var lastScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
+
+    private let maxScale: CGFloat = 8
+
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
-            ZoomableImageView(image: image)
-                .ignoresSafeArea()
+
+            GeometryReader { geo in
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .scaleEffect(scale)
+                    .offset(offset)
+                    .contentShape(Rectangle())
+                    .gesture(magnification.simultaneously(with: drag))
+                    .onTapGesture(count: 2) { toggleZoom() }
+            }
+            .ignoresSafeArea()
+
             Button {
                 dismiss()
             } label: {
@@ -32,114 +53,50 @@ struct ImageViewer: View {
         }
         .preferredColorScheme(.dark)
     }
-}
 
-/// Görseli önce ekrana tam sığdıran, sonra iki parmakla yakınlaştırmaya izin veren
-/// UIScrollView tabanlı görünüm. Yakınlaştırma bırakılınca sıfırlanmaz; sınırlar
-/// (1x–8x) içinde kalır ve görsel ortalanır.
-struct ZoomableImageView: UIViewRepresentable {
-    let image: UIImage
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
-    func makeUIView(context: Context) -> FitScrollView {
-        let scroll = FitScrollView()
-        scroll.backgroundColor = .black
-        scroll.showsHorizontalScrollIndicator = false
-        scroll.showsVerticalScrollIndicator = false
-        scroll.bouncesZoom = true
-        scroll.minimumZoomScale = 1
-        scroll.maximumZoomScale = 8
-        scroll.contentInsetAdjustmentBehavior = .never
-        scroll.delegate = context.coordinator
-
-        let imageView = UIImageView(image: image)
-        imageView.contentMode = .scaleAspectFit
-        imageView.isUserInteractionEnabled = true
-        scroll.addSubview(imageView)
-        context.coordinator.imageView = imageView
-
-        scroll.onSizeChange = { [weak scroll] size in
-            guard let scroll else { return }
-            context.coordinator.fit(in: scroll, size: size)
-        }
-
-        let doubleTap = UITapGestureRecognizer(
-            target: context.coordinator,
-            action: #selector(Coordinator.handleDoubleTap(_:))
-        )
-        doubleTap.numberOfTapsRequired = 2
-        scroll.addGestureRecognizer(doubleTap)
-        return scroll
-    }
-
-    func updateUIView(_ scroll: FitScrollView, context: Context) {
-        context.coordinator.parent = self
-        if let imageView = context.coordinator.imageView, imageView.image != image {
-            imageView.image = image
-            context.coordinator.fit(in: scroll, size: scroll.bounds.size)
-        }
-    }
-
-    final class Coordinator: NSObject, UIScrollViewDelegate {
-        var parent: ZoomableImageView?
-        weak var imageView: UIImageView?
-
-        /// Görseli verilen alana oranını koruyarak sığdırır ve ortalar.
-        func fit(in scroll: UIScrollView, size: CGSize) {
-            guard size.width > 1, size.height > 1,
-                  let imageView, let image = imageView.image,
-                  image.size.width > 0, image.size.height > 0 else { return }
-            scroll.zoomScale = 1
-            let scale = min(size.width / image.size.width, size.height / image.size.height)
-            let fitted = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            imageView.frame = CGRect(origin: .zero, size: fitted)
-            scroll.contentSize = fitted
-            center(imageView, in: scroll)
-        }
-
-        private func center(_ view: UIView, in scroll: UIScrollView) {
-            let x = max((scroll.bounds.width - scroll.contentSize.width) * 0.5, 0)
-            let y = max((scroll.bounds.height - scroll.contentSize.height) * 0.5, 0)
-            view.center = CGPoint(
-                x: scroll.contentSize.width * 0.5 + x,
-                y: scroll.contentSize.height * 0.5 + y
-            )
-        }
-
-        func viewForZooming(in scrollView: UIScrollView) -> UIView? {
-            imageView
-        }
-
-        func scrollViewDidZoom(_ scrollView: UIScrollView) {
-            guard let imageView else { return }
-            center(imageView, in: scrollView)
-        }
-
-        @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
-            guard let scrollView = gesture.view as? UIScrollView else { return }
-            if scrollView.zoomScale > 1.05 {
-                scrollView.setZoomScale(1, animated: true)
-            } else {
-                let target = min(3, scrollView.maximumZoomScale)
-                scrollView.setZoomScale(target, animated: true)
+    private var magnification: some Gesture {
+        MagnificationGesture()
+            .onChanged { value in
+                scale = min(max(lastScale * value, 1), maxScale)
             }
-        }
+            .onEnded { _ in
+                lastScale = scale
+                if scale <= 1 {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        scale = 1
+                        offset = .zero
+                        lastOffset = .zero
+                    }
+                }
+            }
     }
-}
 
-/// Boyutu değiştiğinde (ilk açılış, döndürme) haber veren kaydırma görünümü.
-final class FitScrollView: UIScrollView {
-    var onSizeChange: ((CGSize) -> Void)?
-    private var lastSize: CGSize = .zero
+    private var drag: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                guard scale > 1 else { return }
+                offset = CGSize(
+                    width: lastOffset.width + value.translation.width,
+                    height: lastOffset.height + value.translation.height
+                )
+            }
+            .onEnded { _ in
+                lastOffset = offset
+            }
+    }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        if bounds.size != lastSize {
-            lastSize = bounds.size
-            onSizeChange?(bounds.size)
+    private func toggleZoom() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            if scale > 1.05 {
+                scale = 1
+                offset = .zero
+                lastOffset = .zero
+            } else {
+                scale = 2.5
+                offset = .zero
+                lastOffset = .zero
+            }
+            lastScale = scale
         }
     }
 }
