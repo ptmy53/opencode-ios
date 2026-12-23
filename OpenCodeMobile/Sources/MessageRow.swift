@@ -170,7 +170,7 @@ struct UserMessageRow: View {
                                 MessageImageView(uri: uri, maxWidth: 120)
                             } else {
                                 HStack(spacing: 4) {
-                                    Image(systemName: "doc")
+                                    Image(systemName: file.mime?.hasPrefix("video/") == true ? "video" : "doc")
                                     Text(file.name ?? "Dosya")
                                         .lineLimit(1)
                                 }

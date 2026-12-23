@@ -3,6 +3,7 @@ import UIKit
 
 struct CameraPicker: UIViewControllerRepresentable {
     var onImage: (Data) -> Void
+    var onVideo: ((Data) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -12,6 +13,11 @@ struct CameraPicker: UIViewControllerRepresentable {
         let picker = UIImagePickerController()
         picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
         picker.delegate = context.coordinator
+        if onVideo != nil {
+            // Fotoğraf ve video birlikte: kamera ekranında video modu da çıkar.
+            picker.mediaTypes = ["public.image", "public.movie"]
+            picker.videoQuality = .typeMedium
+        }
         return picker
     }
 
@@ -28,8 +34,11 @@ struct CameraPicker: UIViewControllerRepresentable {
             _ picker: UIImagePickerController,
             didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
-            if let image = info[.originalImage] as? UIImage,
-               let data = image.jpegData(compressionQuality: 0.85) {
+            if let url = info[.mediaURL] as? URL,
+               let data = try? Data(contentsOf: url) {
+                parent.onVideo?(data)
+            } else if let image = info[.originalImage] as? UIImage,
+                      let data = image.jpegData(compressionQuality: 0.85) {
                 parent.onImage(data)
             }
             picker.dismiss(animated: true)

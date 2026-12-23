@@ -211,7 +211,7 @@ struct ChatView: View {
             await loadCatalog()
             await poll()
         }
-        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 4, matching: .images)
+        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))
         .onChange(of: photoItems, perform: loadPhotos)
         .onChange(of: speech.transcript, perform: { value in
             draft = speechBase + value
@@ -255,15 +255,27 @@ struct ChatView: View {
             )
         }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { data in
-                attachments.append(
-                    PendingAttachment(
-                        name: "kamera-\(attachments.count + 1).jpg",
-                        mime: "image/jpeg",
-                        data: data
+            CameraPicker(
+                onImage: { data in
+                    attachments.append(
+                        PendingAttachment(
+                            name: "kamera-\(attachments.count + 1).jpg",
+                            mime: "image/jpeg",
+                            data: data
+                        )
                     )
-                )
-            }
+                },
+                onVideo: { data in
+                    let mime = Self.detectMime(data, fallback: "video/quicktime")
+                    attachments.append(
+                        PendingAttachment(
+                            name: "video-\(attachments.count + 1).\(Self.fileExtension(for: mime))",
+                            mime: mime,
+                            data: data
+                        )
+                    )
+                }
+            )
         }
     }
 
@@ -455,7 +467,7 @@ struct ChatView: View {
                 Button {
                     showPhotos = true
                 } label: {
-                    Label("Fotoğraf", systemImage: "photo")
+                    Label("Fotoğraf veya video", systemImage: "photo")
                 }
                 Button {
                     showCamera = true
@@ -815,8 +827,8 @@ struct ChatView: View {
         guard (!text.isEmpty || !attachments.isEmpty), let client = serverStore.client else { return }
         let outgoing = attachments
         let totalBytes = outgoing.reduce(0) { $0 + $1.byteCount }
-        guard totalBytes <= 12_000_000 else {
-            errorMessage = "Ekler çok büyük (en fazla 12 MB)."
+        guard totalBytes <= 20_000_000 else {
+            errorMessage = "Ekler çok büyük (en fazla 20 MB)."
             return
         }
 
@@ -869,10 +881,18 @@ struct ChatView: View {
             var done = 0.0
             for item in items {
                 if let data = try? await item.loadTransferable(type: Data.self) {
-                    let mime = Self.detectMime(data, fallback: "image/jpeg")
+                    let videoType = item.supportedContentTypes.first { $0.conforms(to: .movie) }
+                    let isVideo = videoType != nil
+                    let mime: String
+                    if let videoType {
+                        mime = videoType.preferredMIMEType ?? Self.detectMime(data, fallback: "video/mp4")
+                    } else {
+                        mime = Self.detectMime(data, fallback: "image/jpeg")
+                    }
+                    let prefix = isVideo ? "video" : "foto"
                     attachments.append(
                         PendingAttachment(
-                            name: "foto-\(attachments.count + 1).\(Self.fileExtension(for: mime))",
+                            name: "\(prefix)-\(attachments.count + 1).\(Self.fileExtension(for: mime))",
                             mime: mime,
                             data: data
                         )
@@ -891,7 +911,7 @@ struct ChatView: View {
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url), data.count <= 8_000_000 else { continue }
+            guard let data = try? Data(contentsOf: url), data.count <= 20_000_000 else { continue }
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
             attachments.append(PendingAttachment(name: url.path, mime: mime, data: data))
         }
@@ -911,7 +931,11 @@ struct ChatView: View {
         if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
         if data.starts(with: [0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
         if data.count > 12, String(data: data[4..<12], encoding: .ascii)?.hasPrefix("ftyp") == true {
-            return "image/heic"
+            let brand = String(data: data[8..<12], encoding: .ascii) ?? ""
+            if brand.hasPrefix("qt") { return "video/quicktime" }
+            if brand.hasPrefix("heic") || brand.hasPrefix("heix") || brand.hasPrefix("mif1") { return "image/heic" }
+            // isom, mp41, mp42, avc1, M4V, dash...
+            return "video/mp4"
         }
         return fallback
     }
@@ -920,7 +944,10 @@ struct ChatView: View {
         switch mime {
         case "image/png": return "png"
         case "image/heic": return "heic"
-        default: return "jpg"
+        case "video/quicktime": return "mov"
+        case "video/mp4": return "mp4"
+        case "video/x-m4v": return "m4v"
+        default: return mime.hasPrefix("video/") ? "mp4" : "jpg"
         }
     }
 
