@@ -42,6 +42,12 @@ final class ServerStore: ObservableObject {
                 password: defaults.string(forKey: legacyPasswordKey) ?? ""
             )
             servers = [migrated]
+            // Eski anahtarlar temizlenmezse tüm sunucular silindiğinde geri gelirler.
+            defaults.removeObject(forKey: legacyURLKey)
+            defaults.removeObject(forKey: legacyPasswordKey)
+        } else {
+            defaults.removeObject(forKey: legacyURLKey)
+            defaults.removeObject(forKey: legacyPasswordKey)
         }
 
         if defaults.object(forKey: selectedKey) == nil {
@@ -54,7 +60,20 @@ final class ServerStore: ObservableObject {
             selectedID = nil
         }
 
+        restoreSecrets()
         persist()
+    }
+
+    /// Şifreleri Anahtar Zinciri'nden geri yükler; eski sürümden kalan şifreleri taşır.
+    private func restoreSecrets() {
+        for index in servers.indices {
+            let key = servers[index].id.uuidString
+            if let stored = KeychainStore.read(key) {
+                servers[index].password = stored
+            } else if !servers[index].password.isEmpty {
+                KeychainStore.save(servers[index].password, for: key)
+            }
+        }
     }
 
     var selectedServer: SavedServer? {
@@ -97,6 +116,9 @@ final class ServerStore: ObservableObject {
     }
 
     func remove(ids: Set<UUID>) {
+        for id in ids {
+            KeychainStore.delete(id.uuidString)
+        }
         servers.removeAll { ids.contains($0.id) }
         if let selectedID, ids.contains(selectedID) {
             self.selectedID = servers.first?.id
@@ -105,7 +127,15 @@ final class ServerStore: ObservableObject {
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(servers) {
+        for server in servers {
+            KeychainStore.save(server.password, for: server.id.uuidString)
+        }
+        // Şifreler JSON içine yazılmaz; yalnızca Anahtar Zinciri'nde tutulur.
+        var redacted = servers
+        for index in redacted.indices {
+            redacted[index].password = ""
+        }
+        if let data = try? JSONEncoder().encode(redacted) {
             defaults.set(data, forKey: serversKey)
         }
         defaults.set(selectedID?.uuidString ?? "", forKey: selectedKey)

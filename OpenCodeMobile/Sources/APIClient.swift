@@ -5,6 +5,7 @@ enum APIError: LocalizedError {
     case invalidResponse
     case http(Int)
     case decoding
+    case network(String)
 
     var errorDescription: String? {
         switch self {
@@ -16,9 +17,17 @@ enum APIError: LocalizedError {
             if code == 401 {
                 return "Sunucu şifresi hatalı veya eksik (HTTP 401)."
             }
+            if code == 403 {
+                return "Bu işlem için sunucu izni yok (HTTP 403)."
+            }
+            if code == 404 {
+                return "İstenen kaynak sunucuda bulunamadı (HTTP 404)."
+            }
             return "Sunucu HTTP \(code) döndürdü."
         case .decoding:
             return "Sunucu yanıtı okunamadı."
+        case .network(let detail):
+            return detail.isEmpty ? "Sunucuya bağlanılamadı." : detail
         }
     }
 }
@@ -175,6 +184,60 @@ struct APIClient {
         try await request("/auth/connect/\(code)")
     }
 
+    // MARK: - İzin istekleri
+
+    /// Oturumda yanıt bekleyen izin istekleri.
+    func permissions(sessionID: String) async throws -> [PermissionRequest] {
+        let box: DataBox<[PermissionRequest]> = try await request("/api/session/\(sessionID)/permission")
+        return box.data
+    }
+
+    /// Sunucudaki tüm yanıt bekleyen izin istekleri (oturum listesinde rozet için).
+    func pendingPermissions() async throws -> [PermissionRequest] {
+        let box: PermissionListResponse = try await request("/api/permission/request")
+        return box.data
+    }
+
+    func replyPermission(
+        sessionID: String,
+        requestID: String,
+        decision: PermissionDecision,
+        message: String? = nil
+    ) async throws {
+        var payload: [String: Any] = ["decision": decision.rawValue]
+        if let message, !message.isEmpty { payload["message"] = message }
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await raw(
+            "/api/session/\(sessionID)/permission/\(requestID)/reply",
+            method: "POST",
+            body: body
+        )
+    }
+
+    // MARK: - Formlar (kullanıcıya sorulan sorular)
+
+    func forms(sessionID: String) async throws -> [FormInfo] {
+        let box: DataBox<[FormInfo]> = try await request("/api/session/\(sessionID)/form")
+        return box.data
+    }
+
+    func replyForm(sessionID: String, formID: String, answer: [String: Any]) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["answer": answer])
+        _ = try await raw(
+            "/api/session/\(sessionID)/form/\(formID)/reply",
+            method: "POST",
+            body: body
+        )
+    }
+
+    func cancelForm(sessionID: String, formID: String, message: String? = nil) async throws {
+        var query: [URLQueryItem] = []
+        if let message, !message.isEmpty {
+            query.append(URLQueryItem(name: "message", value: message))
+        }
+        _ = try await raw("/api/session/\(sessionID)/form/\(formID)", query: query, method: "DELETE")
+    }
+
     private func request<T: Decodable>(
         _ path: String,
         query: [URLQueryItem] = [],
@@ -215,7 +278,24 @@ struct APIClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as URLError {
+            switch error.code {
+            case .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+                throw APIError.network("Sunucuya bağlanılamadı. Adresi ve aynı ağda olduğunuzu kontrol edin.")
+            case .timedOut:
+                throw APIError.network("Sunucu yanıt vermedi (zaman aşımı).")
+            case .notConnectedToInternet:
+                throw APIError.network("İnternet bağlantısı yok.")
+            case .networkConnectionLost:
+                throw APIError.network("Bağlantı kesildi.")
+            default:
+                throw APIError.network(error.localizedDescription)
+            }
+        }
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else { throw APIError.http(http.statusCode) }
         return data

@@ -24,9 +24,21 @@ struct RootView: View {
         }
         .overlay {
             if isPairing {
-                ProgressView("Eşleştiriliyor…")
-                    .padding(20)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                HStack(spacing: 10) {
+                    ProgressView()
+                        .tint(AppTheme.accent)
+                    Text("Eşleştiriliyor…")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppTheme.text)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(AppTheme.border.opacity(0.5), lineWidth: 0.6)
+                )
+                .shadow(color: AppTheme.shadow, radius: 14, x: 0, y: 6)
             }
         }
         .alert("Eşleştirme", isPresented: pairingAlertBinding) {

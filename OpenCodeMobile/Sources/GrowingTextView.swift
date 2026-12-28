@@ -21,6 +21,12 @@ struct GrowingTextView: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
+        view.textColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(rgb: 0xF5F5F7) : UIColor(rgb: 0x111114)
+        }
+        view.tintColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(rgb: 0xFAB283) : UIColor(rgb: 0x1C4DC2)
+        }
         view.delegate = context.coordinator
         view.setContentCompressionResistancePriority(.required, for: .vertical)
         view.setContentHuggingPriority(.required, for: .vertical)
@@ -31,6 +37,10 @@ struct GrowingTextView: UIViewRepresentable {
         context.coordinator.parent = self
         if view.text != text {
             view.text = text
+            if view.isFirstResponder {
+                let length = (text as NSString).length
+                view.selectedRange = NSRange(location: length, length: 0)
+            }
         }
         view.font = .preferredFont(forTextStyle: .body)
         let width = view.bounds.width > 0 ? view.bounds.width : (UIScreen.main.bounds.width - 40)

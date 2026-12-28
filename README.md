@@ -48,10 +48,20 @@ xcodegen generate
 xcodebuild -project OpenCodeMobile.xcodeproj -scheme OpenCodeMobile -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO
 ```
 
+## Özellikler
+
+- Modern, kart tabanlı arayüz: gradyan arka planlar, gruplanmış oturum listesi, animasyonlu çalışma göstergeleri ve zengin mesaj balonları.
+- İzin istekleri sohbet içinde gösterilir; **İzin Ver / Her Zaman / Reddet** doğrudan telefondan yanıtlanır. Oturum listesinde onay bekleyen sohbetler işaretlenir.
+- Sunucunun sorduğu formlar (metin, sayı, seçenek, çoklu seçim, evet/hayır) telefon ekranında yanıtlanabilir.
+- Markdown desteği: kalın, eğik, satır içi kod, bağlantılar; dil etiketli ve kopyalanabilir kod blokları; katlanabilir düşünme süreci; araç özetleri.
+- Görseller: tam ekran görüntüleyici (yakınlaştırma, kaydırma, çift dokunma, paylaşım), bellek önbelleği.
+- Sunucu şifreleri iOS Anahtar Zinciri'nde saklanır. Ayarlar ekranından bağlantı test edilebilir.
+- Çoklu sunucu, QR ile eşleştirme, sesle yazma, fotoğraf/video/dosya ekleri ve arka plan bildirimleri.
+
 ## Sınırlamalar
 
-- İzin istekleri (permission) ve form yanıtları henüz uygulamada gösterilmez; takılan bir çalışmayı masaüstünden yanıtlayabilirsiniz.
-- Bildirim, widget, paylaşım eklentisi ve sesli görüşme yoktur.
+- Gerçek zamanlı akış (SSE) yerine kısa aralıklı yoklama kullanılır; yanıtlar 1-2 saniye içinde görünür.
+- Widget, paylaşım eklentisi ve sesli görüşme yoktur.
 - Hedef: iOS 16.0+ (test edilen: iOS 16.2).
 
 ## Not

@@ -11,6 +11,7 @@ final class SpeechInput: ObservableObject {
     private let recognizer = SFSpeechRecognizer(locale: Locale.current)
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
+    private var tapInstalled = false
 
     func toggle() {
         if isRecording {
@@ -21,6 +22,7 @@ final class SpeechInput: ObservableObject {
     }
 
     private func start() {
+        guard !isRecording else { return }
         guard let recognizer, recognizer.isAvailable else {
             errorMessage = "Konuşma tanıma şu anda kullanılamıyor."
             return
@@ -47,8 +49,8 @@ final class SpeechInput: ObservableObject {
     private func begin(with recognizer: SFSpeechRecognizer) {
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            try session.setCategory(.record, mode: .measurement, options: [])
+            try session.setActive(true)
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
@@ -58,9 +60,11 @@ final class SpeechInput: ObservableObject {
             input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
                 request.append(buffer)
             }
+            tapInstalled = true
             audioEngine.prepare()
             try audioEngine.start()
 
+            isRecording = true
             task = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 DispatchQueue.main.async {
                     guard let self else { return }
@@ -71,7 +75,6 @@ final class SpeechInput: ObservableObject {
                     if error != nil { self.stop() }
                 }
             }
-            isRecording = true
         } catch {
             errorMessage = error.localizedDescription
             stop()
@@ -79,9 +82,14 @@ final class SpeechInput: ObservableObject {
     }
 
     func stop() {
-        if audioEngine.isRunning {
-            audioEngine.stop()
+        if tapInstalled {
+            if audioEngine.isRunning {
+                audioEngine.stop()
+            }
             audioEngine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        } else if audioEngine.isRunning {
+            audioEngine.stop()
         }
         request?.endAudio()
         task?.cancel()

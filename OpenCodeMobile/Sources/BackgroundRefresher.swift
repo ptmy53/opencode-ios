@@ -148,11 +148,12 @@ enum BackgroundRefresher {
         guard let fetched = try? await client.sessions() else { return }
 
         let openID = defaults.string(forKey: "activeSessionID") ?? ""
+        let soundEnabled = defaults.object(forKey: "notificationSound") as? Bool ?? true
         var notified = 0
         for session in fetched where !session.isArchived && session.id != openID {
             if notified >= 3 { break }
             if await BackgroundState.hasNewAssistantMessage(client, sessionID: session.id) {
-                AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: true)
+                AppNotifications.show(title: session.displayTitle, body: "Yeni mesaj", sound: soundEnabled)
                 notified += 1
             }
         }
