@@ -356,7 +356,7 @@ struct DirectoryListing: Decodable {
     var data: [DirectoryEntry]
 }
 
-struct JobInfo: Decodable, Identifiable {
+struct JobInfo: Decodable, Identifiable, Hashable {
     var id: String
     var kind: String
     var sessionID: String

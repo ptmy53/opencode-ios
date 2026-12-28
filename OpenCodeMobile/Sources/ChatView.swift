@@ -189,179 +189,220 @@ struct ChatView: View {
     ]
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        if messages.isEmpty && pendingEcho == nil {
-                            if hasLoadedOnce {
-                                emptyConversationView
-                            } else {
-                                ProgressView()
-                                    .tint(AppTheme.textWeak)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.top, 120)
-                            }
-                        } else {
-                            ForEach(Self.rows(from: messages)) { row in
-                                rowView(row)
-                                    .id(row.id)
-                                    .background(
-                                        GeometryReader { geo in
-                                            Color.clear.preference(
-                                                key: RowOffsetKey.self,
-                                                value: [row.id: geo.frame(in: .named("chatScroll")).minY]
-                                            )
-                                        }
-                                    )
-                            }
-                            if let pendingEcho {
-                                pendingEchoRow(pendingEcho)
-                            }
-                        }
-                        if isActive {
-                            activityCard
-                        }
-                        Color.clear
-                            .frame(height: 1)
-                            .id("bottom")
+        presentedContent
+            .task {
+                await loadCatalog()
+                await poll()
+            }
+            .onAppear {
+                UserDefaults.standard.set(session.id, forKey: "activeSessionID")
+            }
+            .onDisappear {
+                speech.stop()
+                UserDefaults.standard.set("", forKey: "activeSessionID")
+            }
+    }
+
+    private var presentedContent: some View {
+        observedContent
+            .sheet(isPresented: $showFileBrowser) {
+                FileBrowserView()
+                    .environmentObject(serverStore)
+            }
+            .sheet(isPresented: $showModelSheet) {
+                ModelPickerSheet(
+                    groups: modelGroups,
+                    selected: selectedModel,
+                    onSelect: { model in
+                        showModelSheet = false
+                        select(model)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 14)
-                    .padding(.bottom, 20)
+                )
+                .environmentObject(serverStore)
+            }
+            .sheet(item: $activeForm) { form in
+                formSheet(form)
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                cameraPicker
+            }
+    }
+
+    private func formSheet(_ form: FormInfo) -> some View {
+        FormSheet(
+            form: form,
+            onSubmit: { answer in
+                guard let client = serverStore.client else { return }
+                try await client.replyForm(sessionID: session.id, formID: form.id, answer: answer)
+                forms.removeAll { $0.id == form.id }
+                activeForm = nil
+                await refresh()
+            },
+            onCancel: {
+                if let client = serverStore.client {
+                    try? await client.cancelForm(
+                        sessionID: session.id,
+                        formID: form.id,
+                        message: "Kullanıcı vazgeçti"
+                    )
                 }
-                .coordinateSpace(name: "chatScroll")
-                .scrollDismissesKeyboard(.interactively)
-                .onPreferenceChange(RowOffsetKey.self, perform: handleOffsets)
-                .onChange(of: messages, perform: { _ in handleMessagesChanged(proxy) })
-                .onAppear {
-                    // İlk açılışta içerik yüksekliği sonradan oturunca da en alta in.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { restoreInitialScroll(proxy) }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { restoreInitialScroll(proxy) }
+                forms.removeAll { $0.id == form.id }
+                activeForm = nil
+            }
+        )
+        .environmentObject(serverStore)
+    }
+
+    private var cameraPicker: some View {
+        CameraPicker(
+            onImage: { data in
+                addCameraData(data, defaultName: "kamera-\(attachments.count + 1).jpg", fallbackMime: "image/jpeg")
+            },
+            onVideo: { data in
+                let mime = Self.detectMime(data, fallback: "video/quicktime")
+                addCameraData(
+                    data,
+                    defaultName: "video-\(attachments.count + 1).\(Self.fileExtension(for: mime))",
+                    fallbackMime: mime
+                )
+            }
+        )
+    }
+
+    private var observedContent: some View {
+        pickerContent
+            .onChange(of: photoItems, perform: loadPhotos)
+            .onChange(of: speech.transcript, perform: { value in
+                draft = speechBase + value
+            })
+            .onChange(of: speech.errorMessage, perform: { value in
+                if let value {
+                    errorMessage = value
+                    speech.errorMessage = nil
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    if !isAtBottom && !messages.isEmpty {
-                        Button {
-                            isAtBottom = true
-                            scrollToBottom(proxy)
-                        } label: {
-                            Image(systemName: "arrow.down")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(AppTheme.text)
-                                .frame(width: 38, height: 38)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .overlay(Circle().strokeBorder(AppTheme.border.opacity(0.5), lineWidth: 0.6))
-                                .shadow(color: AppTheme.shadow, radius: 8, x: 0, y: 3)
-                        }
-                        .buttonStyle(PressableButtonStyle())
-                        .padding(.trailing, 14)
-                        .padding(.bottom, 12)
-                        .accessibilityLabel("En alta in")
-                    }
+            })
+            .alert("Hata", isPresented: errorBinding) {
+                Button("Tamam") {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+    }
+
+    private var pickerContent: some View {
+        mainContent
+            .background(AppBackground())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(AppTheme.canvas, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(toolbarScheme, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    SessionTitlePill(title: session.displayTitle, subtitle: sessionSubtitle, isActive: isActive)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    overflowMenu
                 }
             }
+            .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))
+            .fileImporter(
+                isPresented: $showFileImporter,
+                allowedContentTypes: [.item],
+                allowsMultipleSelection: true,
+                onCompletion: importFiles
+            )
+    }
+
+    private var mainContent: some View {
+        VStack(spacing: 0) {
+            messageScroll
             bottomDock
         }
-        .background(AppBackground())
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(AppTheme.canvas, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(toolbarScheme, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                SessionTitlePill(title: session.displayTitle, subtitle: sessionSubtitle, isActive: isActive)
+    }
+
+    private var messageScroll: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                messageList
             }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                overflowMenu
+            .coordinateSpace(name: "chatScroll")
+            .scrollDismissesKeyboard(.interactively)
+            .onPreferenceChange(RowOffsetKey.self, perform: handleOffsets)
+            .onChange(of: messages, perform: { _ in handleMessagesChanged(proxy) })
+            .onAppear {
+                // İlk açılışta içerik yüksekliği sonradan oturunca da en alta in.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { restoreInitialScroll(proxy) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { restoreInitialScroll(proxy) }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                scrollDownButton(proxy)
             }
         }
-        .task {
-            await loadCatalog()
-            await poll()
-        }
-        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))
-        .onChange(of: photoItems, perform: loadPhotos)
-        .onChange(of: speech.transcript, perform: { value in
-            draft = speechBase + value
-        })
-        .onChange(of: speech.errorMessage, perform: { value in
-            if let value {
-                errorMessage = value
-                speech.errorMessage = nil
+    }
+
+    @ViewBuilder
+    private func scrollDownButton(_ proxy: ScrollViewProxy) -> some View {
+        if !isAtBottom && !messages.isEmpty {
+            Button {
+                isAtBottom = true
+                scrollToBottom(proxy)
+            } label: {
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(AppTheme.text)
+                    .frame(width: 38, height: 38)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(AppTheme.border.opacity(0.5), lineWidth: 0.6))
+                    .shadow(color: AppTheme.shadow, radius: 8, x: 0, y: 3)
             }
-        })
-        .fileImporter(
-            isPresented: $showFileImporter,
-            allowedContentTypes: [.item],
-            allowsMultipleSelection: true,
-            onCompletion: importFiles
-        )
-        .alert("Hata", isPresented: errorBinding) {
-            Button("Tamam") {}
-        } message: {
-            Text(errorMessage ?? "")
+            .buttonStyle(PressableButtonStyle())
+            .padding(.trailing, 14)
+            .padding(.bottom, 12)
+            .accessibilityLabel("En alta in")
         }
-        .onAppear {
-            UserDefaults.standard.set(session.id, forKey: "activeSessionID")
-        }
-        .onDisappear {
-            speech.stop()
-            UserDefaults.standard.set("", forKey: "activeSessionID")
-        }
-        .sheet(isPresented: $showFileBrowser) {
-            FileBrowserView()
-                .environmentObject(serverStore)
-        }
-        .sheet(isPresented: $showModelSheet) {
-            ModelPickerSheet(
-                groups: modelGroups,
-                selected: selectedModel,
-                onSelect: { model in
-                    showModelSheet = false
-                    select(model)
+    }
+
+    private var messageList: some View {
+        LazyVStack(alignment: .leading, spacing: 14) {
+            if messages.isEmpty && pendingEcho == nil {
+                if hasLoadedOnce {
+                    emptyConversationView
+                } else {
+                    ProgressView()
+                        .tint(AppTheme.textWeak)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 120)
                 }
-            )
-            .environmentObject(serverStore)
-        }
-        .sheet(item: $activeForm) { form in
-            FormSheet(
-                form: form,
-                onSubmit: { answer in
-                    guard let client = serverStore.client else { return }
-                    try await client.replyForm(sessionID: session.id, formID: form.id, answer: answer)
-                    forms.removeAll { $0.id == form.id }
-                    activeForm = nil
-                    await refresh()
-                },
-                onCancel: {
-                    if let client = serverStore.client {
-                        try? await client.cancelForm(
-                            sessionID: session.id,
-                            formID: form.id,
-                            message: "Kullanıcı vazgeçti"
-                        )
-                    }
-                    forms.removeAll { $0.id == form.id }
-                    activeForm = nil
+            } else {
+                ForEach(Self.rows(from: messages)) { row in
+                    messageRowView(row)
                 }
-            )
-            .environmentObject(serverStore)
+                if let pendingEcho {
+                    pendingEchoRow(pendingEcho)
+                }
+            }
+            if isActive {
+                activityCard
+            }
+            Color.clear
+                .frame(height: 1)
+                .id("bottom")
         }
-        .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker(
-                onImage: { data in
-                    addCameraData(data, defaultName: "kamera-\(attachments.count + 1).jpg", fallbackMime: "image/jpeg")
-                },
-                onVideo: { data in
-                    let mime = Self.detectMime(data, fallback: "video/quicktime")
-                    addCameraData(
-                        data,
-                        defaultName: "video-\(attachments.count + 1).\(Self.fileExtension(for: mime))",
-                        fallbackMime: mime
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 20)
+    }
+
+    private func messageRowView(_ row: ChatRow) -> some View {
+        rowView(row)
+            .id(row.id)
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: RowOffsetKey.self,
+                        value: [row.id: geo.frame(in: .named("chatScroll")).minY]
                     )
                 }
             )
-        }
     }
 
     // MARK: - Satırlar
@@ -451,35 +492,31 @@ struct ChatView: View {
         .shadow(color: AppTheme.softShadow, radius: 6, x: 0, y: 2)
     }
 
-    private var pendingEchoRow: some View {
-        Group {
-            if let echo = pendingEcho {
-                HStack {
-                    Spacer(minLength: 52)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        if !echo.text.isEmpty {
-                            Text(echo.text)
-                                .font(.system(size: 16))
-                                .foregroundStyle(AppTheme.onAccent)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .background(
-                                    AppTheme.userBubbleFill,
-                                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                )
-                                .opacity(0.72)
-                        }
-                        HStack(spacing: 6) {
-                            if echo.fileCount > 0 {
-                                Label("\(echo.fileCount) ek", systemImage: "paperclip")
-                            }
-                            TypingDots(color: AppTheme.textTertiary)
-                            Text("Gönderiliyor…")
-                        }
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.textTertiary)
-                    }
+    private func pendingEchoRow(_ echo: PendingEcho) -> some View {
+        HStack {
+            Spacer(minLength: 52)
+            VStack(alignment: .trailing, spacing: 4) {
+                if !echo.text.isEmpty {
+                    Text(echo.text)
+                        .font(.system(size: 16))
+                        .foregroundStyle(AppTheme.onAccent)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(
+                            AppTheme.userBubbleFill,
+                            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        )
+                        .opacity(0.72)
                 }
+                HStack(spacing: 6) {
+                    if echo.fileCount > 0 {
+                        Label("\(echo.fileCount) ek", systemImage: "paperclip")
+                    }
+                    TypingDots(color: AppTheme.textTertiary)
+                    Text("Gönderiliyor…")
+                }
+                .font(.caption2)
+                .foregroundStyle(AppTheme.textTertiary)
             }
         }
     }

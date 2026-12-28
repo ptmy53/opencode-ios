@@ -583,8 +583,8 @@ struct AssistantMessageRow: View {
                     if let reasoningText {
                         ReasoningBlock(text: reasoningText)
                     }
-                    if !group.textParts.isEmpty {
-                        AssistantTextBubble(parts: group.textParts)
+                    if !textParts.isEmpty {
+                        AssistantTextBubble(parts: textParts)
                     }
                     ForEach(Array(imageURIs.enumerated()), id: \.offset) { _, uri in
                         MessageImageView(uri: uri, maxWidth: 260)
