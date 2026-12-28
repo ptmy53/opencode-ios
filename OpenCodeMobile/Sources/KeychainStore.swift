@@ -13,17 +13,24 @@ enum KeychainStore {
         ]
     }
 
-    static func save(_ value: String, for key: String) {
-        guard let data = value.data(using: .utf8) else { return }
+    /// Değeri kaydeder; anahtar zinciri kullanılamıyorsa false döner.
+    @discardableResult
+    static func save(_ value: String, for key: String) -> Bool {
+        guard let data = value.data(using: .utf8) else { return false }
         let query = baseQuery(for: key)
         let attributes: [String: Any] = [kSecValueData as String: data]
         let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecSuccess {
+            return true
+        }
         if status == errSecItemNotFound {
             var add = query
             add[kSecValueData as String] = data
             add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(add as CFDictionary, nil)
+            let addStatus = SecItemAdd(add as CFDictionary, nil)
+            return addStatus == errSecSuccess
         }
+        return false
     }
 
     static func read(_ key: String) -> String? {

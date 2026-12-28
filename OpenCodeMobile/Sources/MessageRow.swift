@@ -53,6 +53,10 @@ struct SelectableTextView: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
+        view.linkTextAttributes = [
+            .foregroundColor: defaultLinkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ]
         let value = attributed()
         if let current = view.attributedText {
             if !value.isEqual(to: current) {

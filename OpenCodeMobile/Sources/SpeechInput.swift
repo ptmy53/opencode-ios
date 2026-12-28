@@ -23,6 +23,7 @@ final class SpeechInput: ObservableObject {
 
     private func start() {
         guard !isRecording else { return }
+        transcript = ""
         guard let recognizer, recognizer.isAvailable else {
             errorMessage = "Konuşma tanıma şu anda kullanılamıyor."
             return

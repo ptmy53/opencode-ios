@@ -71,7 +71,8 @@ final class ServerStore: ObservableObject {
             if let stored = KeychainStore.read(key) {
                 servers[index].password = stored
             } else if !servers[index].password.isEmpty {
-                KeychainStore.save(servers[index].password, for: key)
+                // Eski sürümden gelen şifre: Anahtar Zinciri'ne taşımayı dene.
+                _ = KeychainStore.save(servers[index].password, for: key)
             }
         }
     }
@@ -127,13 +128,14 @@ final class ServerStore: ObservableObject {
     }
 
     private func persist() {
-        for server in servers {
-            KeychainStore.save(server.password, for: server.id.uuidString)
-        }
-        // Şifreler JSON içine yazılmaz; yalnızca Anahtar Zinciri'nde tutulur.
+        // Şifreler Anahtar Zinciri'ne yazılır. Anahtar Zinciri kullanılamıyorsa
+        // (ör. imzasız kurulumlarda) eski yöntemle UserDefaults'ta tutulmaya devam eder.
         var redacted = servers
         for index in redacted.indices {
-            redacted[index].password = ""
+            let saved = KeychainStore.save(redacted[index].password, for: redacted[index].id.uuidString)
+            if saved {
+                redacted[index].password = ""
+            }
         }
         if let data = try? JSONEncoder().encode(redacted) {
             defaults.set(data, forKey: serversKey)
