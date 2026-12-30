@@ -61,13 +61,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest OpenCodeMobile.ipa "OpenCodeMobile-1.0.${GITHUB_RUN_NUMBER}.ipa" --clobber
+          TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" OpenCodeMobile.ipa "OpenCodeMobile-1.0.${GITHUB_RUN_NUMBER}.ipa" --clobber
           else
-            gh release create latest OpenCodeMobile.ipa "OpenCodeMobile-1.0.${GITHUB_RUN_NUMBER}.ipa" \
-              --title "En son surum" \
-              --notes "Imzasiz IPA - TrollStore ile kurulabilir. Sunucu adresi uygulama icinden girilir."
+            gh release create "$TAG" OpenCodeMobile.ipa "OpenCodeMobile-1.0.${GITHUB_RUN_NUMBER}.ipa" \
+              --title "OpenCodeMobile 1.0.${GITHUB_RUN_NUMBER}" \
+              --notes-file .github/release-notes.md
           fi
-          gh release edit latest \
-            --title "OpenCodeMobile 1.0.${GITHUB_RUN_NUMBER}" \
-            --notes "Imzasiz IPA - TrollStore ile kurulabilir. Surum 1.0.${GITHUB_RUN_NUMBER} (${GITHUB_RUN_NUMBER}). Sunucu adresi uygulama icinden girilir."
